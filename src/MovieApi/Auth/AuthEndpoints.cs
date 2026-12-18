@@ -1,0 +1,37 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.IdentityModel.JsonWebTokens;
+using MovieApi.Data;
+
+namespace MovieApi.Auth;
+
+public record CurrentUser(Guid Id, string UserName);
+
+public static class AuthEndpoints
+{
+    public static void MapAuth(this WebApplication app)
+    {
+        var auth = app.MapGroup("/api/auth").AllowAnonymous().RequireRateLimiting(AuthSetup.RateLimitPolicy);
+        auth.MapPost("/register", Register);
+        auth.MapPost("/login", Login);
+
+        app.MapGet("/api/me", Me);
+    }
+
+    private static async Task<Results<Created<TokenResponse>, ProblemHttpResult>> Register(
+        Credentials credentials, UserService users, TokenService tokens) =>
+        await users.RegisterAsync(credentials.UserName, credentials.Password) is { } user
+            ? TypedResults.Created("/api/me", tokens.Create(user))
+            : TypedResults.Problem(statusCode: StatusCodes.Status409Conflict, detail: "That username is already taken.");
+
+    private static async Task<Results<Ok<TokenResponse>, ProblemHttpResult>> Login(
+        Credentials credentials, UserService users, TokenService tokens) =>
+        await users.AuthenticateAsync(credentials.UserName, credentials.Password) is { } user
+            ? TypedResults.Ok(tokens.Create(user))
+            : TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Wrong username or password.");
+
+    private static async Task<Results<Ok<CurrentUser>, UnauthorizedHttpResult>> Me(ClaimsPrincipal principal, AppDbContext db) =>
+        Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) && await db.Users.FindAsync(id) is { } user
+            ? TypedResults.Ok(new CurrentUser(user.Id, user.UserName))
+            : TypedResults.Unauthorized();
+}
