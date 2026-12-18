@@ -1,0 +1,45 @@
+name: dept-movie-api
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: src/MovieApi/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__Postgres: Host=postgres;Database=movieapi;Username=movieapi;Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Redis: redis:6379,abortConnect=false,connectTimeout=1000,asyncTimeout=1000,syncTimeout=1000
+      Jwt__SigningKey: ${Jwt__SigningKey:-}
+      Tmdb__AccessToken: ${Tmdb__AccessToken:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  postgres:
+    image: postgres:18-alpine
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: movieapi
+      POSTGRES_USER: movieapi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movieapi -d movieapi"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    # Pure cache: nothing is written to disk, and the least recently used entries go first.
+    command: ["redis-server", "--save", "", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+
+volumes:
+  postgres-data:
