@@ -120,37 +120,37 @@ public class MovieTests
     }
 
     [Fact]
-    public async Task A_title_with_filters_combines_text_search_and_discover()
+    public async Task A_title_with_filters_only_uses_the_title_search()
     {
-        _tmdb.RespondWithMovies(
-            byTitle: [
-                Movie(1, title: "Night One", genres: [Horror]),
-                Movie(2, title: "Night Two", genres: [Action]),
-                Movie(3, title: "Night Three", genres: [Horror])
-            ],
-            byFilters: [
-                Movie(3, title: "Night Three", genres: [Horror]),
-                Movie(4, title: "Fright NIGHT", genres: [Horror]),
-                Movie(5, title: "Something else", genres: [Horror]),
-                Movie(6, title: "Also something else", genres: [Horror])
-            ]);
+        _tmdb.RespondWithMovies([Movie(1, genres: [Horror]), Movie(2, genres: [Action]), Movie(3, genres: [Horror])]);
 
-        var response = await Search("title=%20night%20&genre=27");
+        var response = await Search("title=%20night%20&genre=27&yearFrom=1990&minVotes=1");
 
-        Assert.Equal([1, 3, 4], Ids(response));
-        Assert.Equal((3, 3), (response.TotalResults, response.TotalMatches));
-        Assert.Equal(["/3/search/movie", "/3/discover/movie"], _tmdb.Requests.Select(request => request.RequestUri!.AbsolutePath));
+        Assert.Equal([1, 3], Ids(response));
+        Assert.Equal((2, 2), (response.TotalResults, response.TotalMatches));
+        Assert.Equal("/3/search/movie", Assert.Single(_tmdb.Requests).RequestUri!.AbsolutePath);
     }
 
-    [Fact]
-    public async Task Combining_text_search_and_discover_never_gives_more_movies_than_the_limit()
+    [Theory]
+    [InlineData("actor=an%20actor", new[] { 4, 1, 2 })]
+    [InlineData("director=a%20director", new[] { 4, 3, 1 })]
+    [InlineData("actor=an%20actor&director=a%20director", new[] { 4, 1 })]
+    [InlineData("actor=an%20actor&director=a%20director&genre=27", new[] { 1 })]
+    public async Task An_actor_and_director_filter_the_movies_found_by_title(string query, int[] expected)
     {
-        _tmdb.RespondWithMovies(
-            byTitle: [.. Enumerable.Range(1, 100).Select(id => Movie(id))],
-            byFilters: [.. Enumerable.Range(101, 100).Select(id => Movie(id))]);
+        _tmdb.RespondWithPeople(
+            byTitle: [Movie(4), Movie(3), Movie(1, genres: [Horror]), Movie(2), Movie(5)],
+            [
+                new FakePerson(1, "An Actor", Cast: [Movie(1), Movie(2), Movie(4), Movie(9)], Crew: [Movie(5, job: "Director")]),
+                new FakePerson(2, "A Director", Cast: [Movie(2)], Crew: [
+                    Movie(1, job: "Director"), Movie(3, job: "Director"), Movie(4, job: "Director"), Movie(5, job: "Writer"), Movie(9, job: "Director")
+                ])
+            ]);
 
-        Assert.Equal(50, (await Search("title=movie&minVotes=1&limit=50")).TotalResults);
-        Assert.Equal(6, _tmdb.Requests.Count);
+        var response = await Search("title=x&" + query);
+
+        Assert.Equal(expected, Ids(response));
+        Assert.Equal(expected.Length, response.TotalMatches);
     }
 
     [Theory]
@@ -211,13 +211,31 @@ public class MovieTests
     [Fact]
     public async Task Results_come_in_pages_of_20_after_filtering()
     {
-        // Every second movie is horror, so 50 of the first 100 match.
-        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 100).Select(id => Movie(id, genres: [id % 2 == 0 ? Horror : Action]))], totalResults: 10000);
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 600).Select(id => Movie(id, genres: [id % 2 == 0 ? Horror : Action]))]);
 
-        var last = await Search("title=x&genre=27&page=3");
+        var last = await Search("title=x&genre=27&limit=50&page=3");
 
         Assert.Equal(Enumerable.Range(41, 10).Select(i => i * 2), Ids(last));
-        Assert.Equal((3, 3, 50, 10000), (last.Page, last.TotalPages, last.TotalResults, last.TotalMatches));
+        Assert.Equal((3, 3, 50), (last.Page, last.TotalPages, last.TotalResults));
+    }
+
+    // The movies have 1 to 600 reviews, in that order, on 30 pages.
+    [Theory]
+    [InlineData("minVotes=1", 100, null, 5)]
+    [InlineData("minVotes=11", 100, null, 10)]
+    [InlineData("minVotes=11&limit=500", 500, null, 26)]
+    [InlineData("minVotes=301&limit=20", 20, null, 21)]
+    [InlineData("minVotes=501", 100, 100, 30)]
+    [InlineData("minVotes=591", 10, 10, 30)]
+    [InlineData("minVotes=601", 0, 0, 30)]
+    public async Task A_filtered_title_search_continues_until_there_are_enough_movies(string filter, int shown, int? total, int expectedCalls)
+    {
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 600).Select(id => Movie(id, votes: id))]);
+
+        var response = await Search("title=x&" + filter);
+
+        Assert.Equal((shown, total), (response.TotalResults, response.TotalMatches));
+        Assert.Equal(expectedCalls, _tmdb.Requests.Count);
     }
 
     [Theory]
@@ -226,7 +244,7 @@ public class MovieTests
     [InlineData("title=x&limit=50", 3, 50)]
     [InlineData("title=x&limit=500", 25, 500)]
     [InlineData("yearFrom=1990&limit=50", 3, 50)]
-    public async Task The_limit_decides_how_many_movies_are_loaded(string query, int expectedCalls, int expectedMovies)
+    public async Task The_limit_decides_how_many_movies_are_shown(string query, int expectedCalls, int expectedMovies)
     {
         _tmdb.RespondWithMovies([.. Enumerable.Range(1, 600).Select(id => Movie(id))]);
 
@@ -295,15 +313,14 @@ public class MovieTests
 
     [Theory]
     [InlineData("", new[] { 1, 2 })]
-    [InlineData("&title=amelie", new[] { 1 })]
     [InlineData("&yearFrom=2005&yearTo=2010", new[] { 2 })]
     [InlineData("&minVotes=1000", new int[0])]
-    public async Task Actor_director_title_and_filters_can_be_combined(string extra, int[] expected)
+    public async Task Actor_director_and_filters_can_be_combined(string extra, int[] expected)
     {
         _tmdb.RespondWithPeople(
             new FakePerson(1, "An Actor", Cast: [Movie(1), Movie(2), Movie(3)], Crew: []),
             new FakePerson(2, "A Director", Cast: [], Crew: [
-                Movie(1, job: "Director", title: "Le Fabuleux Destin d'Amélie Poulain", date: "2001-04-25", votes: 900),
+                Movie(1, job: "Director", date: "2001-04-25", votes: 900),
                 Movie(2, job: "Director", date: "2007-01-01", votes: 100),
                 Movie(4, job: "Director")
             ]));
@@ -461,9 +478,11 @@ public class MovieTests
     [Theory]
     [InlineData("/", "text/html")]
     [InlineData("/movie.html", "text/html")]
+    [InlineData("/my-movies.html", "text/html")]
     [InlineData("/common.js", "text/javascript")]
     [InlineData("/app.js", "text/javascript")]
     [InlineData("/movie.js", "text/javascript")]
+    [InlineData("/my-movies.js", "text/javascript")]
     public async Task The_pages_themselves_are_public_and_never_outdated(string path, string contentType)
     {
         _client.DefaultRequestHeaders.Authorization = null;

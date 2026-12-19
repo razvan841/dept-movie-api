@@ -1,5 +1,5 @@
 const form = $('search-form');
-let latestSearch = 0;
+let currentSearch = new AbortController();
 
 form.elements.yearFrom.max = form.elements.yearTo.max = new Date().getFullYear();
 
@@ -18,7 +18,7 @@ async function start() {
     checkbox.value = genre.id;
     return element('label', 'flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-slate-100 has-checked:bg-sky-100', checkbox, genre.name);
   }));
-  $('search').hidden = $('log-out').hidden = false;
+  $('search').hidden = $('account').hidden = false;
   form.elements.title.focus();
   await search();
 }
@@ -39,7 +39,9 @@ async function search() {
   }
   showGenreNames();
 
-  const thisSearch = ++latestSearch;
+  currentSearch.abort();
+  currentSearch = new AbortController();
+  const { signal } = currentSearch;
   $('results').replaceChildren();
   $('pager').hidden = true;
   $('status').textContent = '';
@@ -47,13 +49,15 @@ async function search() {
   if (!location.search) return;
 
   $('status').textContent = 'Searching...';
+  const slow = setTimeout(() => $('status').textContent = 'Searching... A common title with strict filters can take half a minute.', 3000);
   try {
-    const data = await api(`/api/movies/search?${params}`);
-    if (thisSearch === latestSearch) showResults(data, Number(form.elements.limit.value));
+    showResults(await api(`/api/movies/search?${params}`, { signal }), Number(form.elements.limit.value));
   } catch (error) {
-    if (thisSearch !== latestSearch) return;
+    if (signal.aborted) return;
     $('status').textContent = error.message;
     $('status').classList.add('text-red-700');
+  } finally {
+    clearTimeout(slow);
   }
 }
 
@@ -73,35 +77,23 @@ function showResults({ results, page, totalPages, totalResults, totalMatches, ac
   $('status').textContent = [
     actor && `Actor: ${actor}.`,
     director && `Director: ${director}.`,
-    totalMatches > limit
-      ? `${count} from the first ${limit} of ${totalMatches.toLocaleString('en')} matches. Load more movies or be more specific to see others.`
+    totalMatches === null || totalMatches > limit
+      ? `The first ${totalResults}${totalMatches ? ` of ${totalMatches.toLocaleString('en')}` : ''} movies.`
       : `${count}.`
   ].filter(Boolean).join(' ');
 
-  $('results').replaceChildren(...results.map(movie => {
-    const card = element('a', 'flex gap-4 rounded-lg border border-slate-200 bg-white p-3 hover:border-sky-700',
-      poster(movie, 'h-36 w-24 shrink-0 rounded'),
-      element('div', 'min-w-0 flex-1',
-        element('h2', 'font-semibold', `${movie.title} (${movie.releaseDate?.slice(0, 4) ?? 'year unknown'})`),
-        element('p', 'text-sm text-slate-600', [rating(movie), ...movie.genres].join(' · ')),
-        element('p', 'mt-1 line-clamp-3', movie.overview || 'No plot available.')));
-    card.href = `movie.html?${new URLSearchParams(actor ? { id: movie.id, actor } : { id: movie.id })}`;
-    return element('li', '', card);
-  }));
-
-  $('pager').hidden = totalPages < 2;
-  $('page').textContent = `Page ${page} of ${totalPages}`;
-  $('previous').disabled = page <= 1;
-  $('next').disabled = page >= totalPages;
-  $('previous').onclick = () => goToPage(page - 1);
-  $('next').onclick = () => goToPage(page + 1);
+  $('results').replaceChildren(...movieCards(results, actor));
+  showPager(page, totalPages, goToPage);
 }
 
 $('login').addEventListener('submit', async event => {
   event.preventDefault();
   $('login-error').textContent = '';
   try {
-    const { accessToken } = await api(`/api/auth/${event.submitter.value}`, Object.fromEntries(new FormData(event.target)));
+    const { accessToken } = await api(`/api/auth/${event.submitter.value}`, {
+      method: 'POST',
+      body: Object.fromEntries(new FormData(event.target))
+    });
     localStorage.setItem('token', accessToken);
     const returnTo = sessionStorage.getItem('returnTo');
     sessionStorage.removeItem('returnTo');
@@ -114,6 +106,12 @@ $('login').addEventListener('submit', async event => {
 form.addEventListener('submit', event => {
   event.preventDefault();
   go(new URLSearchParams([...new FormData(form)].filter(([, value]) => value)));
+});
+
+// Without a search in the address, search() only clears the form and the results.
+$('reset-filters').addEventListener('click', () => {
+  if (location.search) history.pushState(null, '', '/');
+  search();
 });
 
 $('genres').addEventListener('change', showGenreNames);

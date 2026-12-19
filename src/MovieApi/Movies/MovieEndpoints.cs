@@ -1,9 +1,12 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using MovieApi.Auth;
+using MovieApi.Interactions;
 
 namespace MovieApi.Movies;
 
 public record SearchResponse(
-    MovieSummary[] Results, int Page, int TotalPages, int TotalResults, int TotalMatches, string? Actor, string? Director);
+    MovieSummary[] Results, int Page, int TotalPages, int TotalResults, int? TotalMatches, string? Actor, string? Director);
 
 public static class MovieEndpoints
 {
@@ -45,10 +48,13 @@ public static class MovieEndpoints
     }
 
     private static async Task<Results<Ok<MovieDetails>, ProblemHttpResult>> Details(
-        int id, string? actor, TmdbClient tmdb, CancellationToken cancellation) =>
+        int id, string? actor, ClaimsPrincipal user, TmdbClient tmdb, InteractionService interactions, CancellationToken cancellation) =>
         await tmdb.GetDetailsAsync(id, cancellation) is { } movie
-            ? TypedResults.Ok(MovieDetails.From(movie, actor))
-            : TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: "This movie does not exist.");
+            ? TypedResults.Ok(MovieDetails.From(movie, actor, await interactions.GetTypesAsync(user.Id(), id, cancellation)))
+            : UnknownMovie();
+
+    public static ProblemHttpResult UnknownMovie() =>
+        TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: "This movie does not exist.");
 
     private static ValidationProblem Invalid(string field, string message) =>
         TypedResults.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });

@@ -1,8 +1,9 @@
-using System.Globalization;
-
 namespace MovieApi.Movies;
 
-public record Filmography(string Person, IReadOnlyList<TmdbMovie> Movies);
+public record Filmography(string Person, IReadOnlyList<TmdbMovie> Movies)
+{
+    public bool Includes(TmdbMovie movie) => Movies.Any(other => other.Id == movie.Id);
+}
 
 public class MovieSearch(TmdbClient tmdb)
 {
@@ -30,37 +31,25 @@ public class MovieSearch(TmdbClient tmdb)
     private async Task<TmdbMatches> LoadMoviesAsync(
         SearchRequest request, Filmography? actor, Filmography? director, CancellationToken cancellation)
     {
-        var title = request.Title?.Trim();
+        if (!string.IsNullOrWhiteSpace(request.Title))
+        {
+            var year = request.YearFrom == request.YearTo ? request.YearFrom : null;
+            return await tmdb.SearchAsync(
+                request.Title.Trim(), year, request.IncludeAdult, request.Limit, request.HasOtherFilters ? Matches : null, cancellation);
+        }
 
         // Discover can also search by person, but it cannot tell a director from the rest of the crew.
         // A person's own list of movies is exact, and takes a single request.
         if ((director ?? actor) is { } person)
         {
-            var movies = person.Movies
-                .Where(movie => actor is null || actor.Movies.Any(other => other.Id == movie.Id))
-                .Where(movie => string.IsNullOrEmpty(title) || HasTitle(movie, title))
-                .Where(request.Accepts)
-                .OrderByDescending(movie => movie.VoteCount)
-                .ToList();
+            var movies = person.Movies.Where(Matches).OrderByDescending(movie => movie.VoteCount).ToList();
             return new TmdbMatches([.. movies.Take(request.Limit)], movies.Count);
         }
 
-        if (string.IsNullOrEmpty(title))
-            return await tmdb.DiscoverAsync(request, cancellation);
+        return await tmdb.DiscoverAsync(request, cancellation);
 
-        var year = request.YearFrom == request.YearTo ? request.YearFrom : null;
-        var byTitle = await tmdb.SearchAsync(title, year, request.IncludeAdult, request.Limit, cancellation);
-        if (!request.HasDiscoverFilters)
-            return byTitle;
-
-        // Both lists stop at the limit, so a movie that matches everything can still be missing from one of them.
-        // That is why each list is checked against the other condition, instead of only keeping movies that are in both.
-        var byFilters = await tmdb.DiscoverAsync(request, cancellation);
-        var combined = byTitle.Movies.Where(request.Accepts)
-            .Concat(byFilters.Movies.Where(movie => HasTitle(movie, title)))
-            .DistinctBy(movie => movie.Id)
-            .Take(request.Limit);
-        return new TmdbMatches([.. combined], Math.Min(byTitle.Total, byFilters.Total));
+        bool Matches(TmdbMovie movie) =>
+            request.Accepts(movie) && actor?.Includes(movie) != false && director?.Includes(movie) != false;
     }
 
     // Several people can have the same name. This picks the one whose movies in this role have the most votes,
@@ -87,9 +76,4 @@ public class MovieSearch(TmdbClient tmdb)
             .ThenByDescending(candidate => candidate.Movies.Sum(movie => movie.VoteCount))
             .FirstOrDefault();
     }
-
-    // Ignores accents, so "amelie" finds "Amélie".
-    private static bool HasTitle(TmdbMovie movie, string text) =>
-        CultureInfo.InvariantCulture.CompareInfo.IndexOf(
-            movie.Title, text, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
 }

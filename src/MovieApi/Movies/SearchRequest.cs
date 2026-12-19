@@ -14,19 +14,18 @@ public record SearchRequest(
     [Range(0, int.MaxValue, ErrorMessage = "Min. reviews cannot be negative.")] int? MinVotes,
     [AllowedValues(null, "rating", "votes", "newest", "oldest", ErrorMessage = "Sort must be rating, votes, newest or oldest.")] string? Sort,
     bool IncludeAdult = false,
-    [Range(1, SearchRequest.MaxLimit, ErrorMessage = "You can load between {1} and {2} movies.")] int Limit = 100,
+    [Range(1, SearchRequest.MaxLimit, ErrorMessage = "You can show between {1} and {2} movies.")] int Limit = 100,
     [Range(1, SearchRequest.MaxLimit / SearchRequest.PageSize, ErrorMessage = "Page must be between {1} and {2}.")] int Page = 1)
 {
     public const int MaxLimit = 500;
     public const int PageSize = 20;
 
-    public bool IsEmpty =>
-        string.IsNullOrWhiteSpace(Title) && string.IsNullOrWhiteSpace(Actor) && string.IsNullOrWhiteSpace(Director)
-        && YearFrom is null && !HasDiscoverFilters;
+    public bool IsEmpty => string.IsNullOrWhiteSpace(Title) && YearFrom is null && !HasOtherFilters;
 
     // TMDB's title search can filter on a single year, but not on any of these.
-    public bool HasDiscoverFilters =>
-        Genre is { Length: > 0 } || MinRating is not null || MinVotes is not null || YearFrom != YearTo;
+    public bool HasOtherFilters =>
+        !string.IsNullOrWhiteSpace(Actor) || !string.IsNullOrWhiteSpace(Director) || YearFrom != YearTo
+        || Genre is { Length: > 0 } || MinRating is not null || MinVotes is not null;
 
     public bool Accepts(TmdbMovie movie)
     {

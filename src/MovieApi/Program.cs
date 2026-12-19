@@ -4,6 +4,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MovieApi;
 using MovieApi.Auth;
 using MovieApi.Data;
+using MovieApi.Interactions;
 using MovieApi.Movies;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = "frontend" });
@@ -17,6 +18,7 @@ builder.AddErrorHandling();
 builder.AddRateLimits();
 builder.AddAuth();
 builder.AddMovies();
+builder.Services.AddScoped<InteractionService>();
 
 // Postgres holds the users, so the app cannot work without it.
 // Redis is only a cache: losing it makes the app slower, not broken.
@@ -47,6 +49,7 @@ app.UseRateLimiter();
 
 app.MapAuth();
 app.MapMovies();
+app.MapInteractions();
 
 // Only status names are returned. Exception details could reveal hosts or credentials.
 app.MapHealthChecks("/health", new HealthCheckOptions

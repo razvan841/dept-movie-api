@@ -158,7 +158,7 @@ public class ReliabilityTests
     [InlineData("limit=all", "Limit", "Limit must be a whole number.")]
     [InlineData("minRating=10.1", "MinRating", "Min. rating must be between 0 and 10.")]
     [InlineData("minVotes=-1", "MinVotes", "Min. reviews cannot be negative.")]
-    [InlineData("limit=501", "Limit", "You can load between 1 and 500 movies.")]
+    [InlineData("limit=501", "Limit", "You can show between 1 and 500 movies.")]
     [InlineData("page=0", "Page", "Page must be between 1 and 25.")]
     [InlineData("sort=title", "Sort", "Sort must be rating, votes, newest or oldest.")]
     public async Task Wrong_search_input_is_explained(string query, string field, string message)

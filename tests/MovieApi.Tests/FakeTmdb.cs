@@ -25,17 +25,13 @@ public class FakeTmdb : HttpMessageHandler
     public void RespondWithMovies(IReadOnlyList<object> movies, int? totalResults = null) =>
         Respond(url => MoviePage(url, movies, totalResults ?? movies.Count));
 
-    public void RespondWithMovies(IReadOnlyList<object> byTitle, IReadOnlyList<object> byFilters) =>
-        Respond(url => url.AbsolutePath switch
-        {
-            "/3/search/movie" => MoviePage(url, byTitle, byTitle.Count),
-            "/3/discover/movie" => MoviePage(url, byFilters, byFilters.Count),
-            _ => Unexpected(url)
-        });
-
     // Finds everyone whose name contains the text, in the given order.
-    public void RespondWithPeople(params FakePerson[] people) => Respond(url =>
+    public void RespondWithPeople(params FakePerson[] people) => RespondWithPeople([], people);
+
+    public void RespondWithPeople(IReadOnlyList<object> byTitle, FakePerson[] people) => Respond(url =>
     {
+        if (url.AbsolutePath == "/3/search/movie")
+            return MoviePage(url, byTitle, byTitle.Count);
         if (url.AbsolutePath == "/3/search/person")
         {
             var name = QueryHelpers.ParseQuery(url.Query)["query"].ToString();
@@ -45,6 +41,18 @@ public class FakeTmdb : HttpMessageHandler
 
         var match = people.SingleOrDefault(person => url.AbsolutePath == $"/3/person/{person.Id}/movie_credits");
         return match is null ? Unexpected(url) : Ok(new { id = match.Id, cast = match.Cast, crew = match.Crew });
+    });
+
+    // Knows the details of every movie, except the missing one.
+    public void RespondWithDetails(int missing) => Respond(url =>
+    {
+        var id = int.Parse(url.AbsolutePath.Replace("/3/movie/", ""));
+        return id == missing ? new HttpResponseMessage(HttpStatusCode.NotFound) : Ok(new
+        {
+            id, title = $"Movie {id}", overview = $"Plot {id}", release_date = "2000-01-01", poster_path = "/p.jpg",
+            vote_average = 5, vote_count = 100, genres = new[] { new { id = 27, name = "Horror" } },
+            credits = new { cast = Array.Empty<object>(), crew = Array.Empty<object>() }
+        });
     });
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

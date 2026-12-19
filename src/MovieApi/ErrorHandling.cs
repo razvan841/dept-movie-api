@@ -68,6 +68,7 @@ public partial class ErrorHandler(ILogger<ErrorHandler> logger) : IExceptionHand
             "MinRating" => "Min. rating",
             "MinVotes" => "Min. reviews",
             "IncludeAdult" => "Include adult movies",
+            "page" => "Page",
             _ => name
         };
         return TypedResults.ValidationProblem(new Dictionary<string, string[]> { [name] = [$"{label} must be {expected}."] });

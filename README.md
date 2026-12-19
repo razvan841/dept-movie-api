@@ -5,7 +5,7 @@ A small website for searching movie information, built for the DEPT® backend ca
 **Stack:** ASP.NET Core (.NET 10), PostgreSQL, Redis, plain JavaScript with Tailwind.
 Movie data comes from [TMDB](https://www.themoviedb.org/).
 
-**Status:** phases 0 to 3 of the [implementation phases](#implementation-phases) are finished.
+**Status:** phases 0 to 4 of the [implementation phases](#implementation-phases) are finished.
 
 ## Run it
 
@@ -39,7 +39,10 @@ dotnet test
 | `POST /api/auth/login` | No | Returns a token |
 | `GET /api/me` | Yes | Returns the logged-in user |
 | `GET /api/movies/search` | Yes | Finds movies, 20 per page |
-| `GET /api/movies/{id}` | Yes | Returns the details of one movie, with the first 10 actors. Add `?actor=Stan Lee` to include that actor as well when they come later in the cast |
+| `GET /api/movies/{id}` | Yes | Returns the details of one movie, with the first 10 actors and your own interactions with it. Add `?actor=Stan Lee` to include that actor as well when they come later in the cast |
+| `PUT /api/movies/{id}/{type}` | Yes | Adds an interaction with a movie. The type is `like`, `dislike`, `watchlist` or `favorite`. Returns all your interactions with that movie |
+| `DELETE /api/movies/{id}/{type}` | Yes | Removes an interaction, and returns the ones that are left |
+| `GET /api/me/movies/{type}` | Yes | Lists your movies of one type, for example `/api/me/movies/watchlist?page=2`. The last one added comes first, 20 per page |
 | `GET /api/genres` | Yes | Lists the genres to filter on |
 | `GET /health` | No | Reports whether PostgreSQL and Redis are reachable |
 
@@ -58,12 +61,13 @@ needs at least one parameter other than `includeAdult`, `sort`, `limit` and `pag
 | `minRating` | Minimum rating, from 0 to 10 |
 | `minVotes` | Minimum number of reviews. TMDB calls them votes |
 | `includeAdult` | `true` to include adult movies. They are left out by default |
-| `sort` | `rating` or `votes` (number of reviews), highest first, or `newest` or `oldest` by release date. It reorders the loaded movies |
-| `limit` | How many movies to load, from 1 to 500. The default is 100 |
+| `sort` | `rating` or `votes` (number of reviews), highest first, or `newest` or `oldest` by release date. It reorders the movies that are shown |
+| `limit` | How many movies to show, from 1 to 500. The default is 100 |
 | `page` | Page number, from 1 to 25 |
 
-In the response, `totalResults` counts the movies you can page through, and `totalMatches` is how many there were before
-the limit. For a title with filters, which uses two TMDB endpoints, that is the smaller of their two totals.
+In the response, `totalResults` counts the movies you can page through, and `totalMatches` is how many there are without
+the limit. With a title and other filters, the app stops looking once it has enough movies. The number of matches is then
+unknown, and `totalMatches` is `null`.
 `actor` and `director` contain the full names of the people that were found.
 
 ### Errors
@@ -91,11 +95,11 @@ The app uses these endpoints of `https://api.themoviedb.org/3`:
 
 | TMDB endpoint | Used for |
 |---|---|
-| `GET /search/movie` | Searches with a title. It also matches original, translated and alternative titles, but it can only filter by a single year and adult content. |
-| `GET /discover/movie` | Searches with filters, and without an actor or director. TMDB applies the filters itself, and returns the most popular movies first. It has no text search, so a title with filters uses this endpoint and the one above. |
+| `GET /search/movie` | Every search with a title. It also matches original, translated and alternative titles, but it can only filter by a single year and adult content. Our backend applies all other filters to the movies it returns. |
+| `GET /discover/movie` | Searches with only filters, so without a title, actor or director. TMDB applies the filters itself, and returns the most popular movies first. It has no text search. |
 | `GET /search/person` | Finds the people behind the name of an actor or director. |
-| `GET /person/{id}/movie_credits` | Returns every movie a person worked on, and what they did. Our backend applies the filters. |
-| `GET /movie/{id}` | Returns everything about one movie, for the movie page. Extras such as the cast are separate endpoints, but `append_to_response` adds up to 20 of them to the same request. The app adds `credits`, for the directors and cast. |
+| `GET /person/{id}/movie_credits` | Returns every movie a person worked on, and what they did. Our backend applies the filters. Together with a title, it tells which of the movies that were found are theirs. |
+| `GET /movie/{id}` | Returns everything about one movie, for the movie page and your own lists. Extras such as the cast are separate endpoints, but `append_to_response` adds up to 20 of them to the same request. The app adds `credits`, for the directors and cast. |
 
 Discover can search by person too, but it cannot tell a director from the rest of the crew. For Steven Spielberg it
 returned 177 movies, including *Shrek*, while he directed 45. That is why people are looked up through their credits.
@@ -340,8 +344,8 @@ The project is built in phases. Each phase ends with a working and tested app.
 | 1. Users | Register and log in with bearer tokens, hashed passwords, and a limit on login attempts. Everything else needs a login | Done |
 | 2. Movies | Search by title, actor and director, with filters, sorting and pages. The web page, including a page for each movie | Done |
 | 3. Reliability | A Redis cache, time limits and retries for TMDB, a request limit per user, and clear error messages | Done |
-| 4. Interactions | Like, dislike, watchlist and favorites, stored in PostgreSQL | Next |
-| 5. Recommendations | Sort search results by how well they fit a user's taste, based on those interactions | Planned. Needs TMDB's permission first, because its terms restrict use with machine learning |
+| 4. Interactions | Like, dislike, watchlist and favorites, stored in PostgreSQL. A page with your own lists | Done |
+| 5. Recommendations | Sort search results by how well they fit a user's taste, based on those interactions | Next. Needs TMDB's permission first, because its terms restrict use with machine learning |
 
 ## Decisions
 
@@ -359,15 +363,21 @@ The project is built in phases. Each phase ends with a working and tested app.
 | PostgreSQL and Redis only listen on `127.0.0.1` | You can open them with a database viewer on your own machine, but they are not reachable from the network. |
 | A small `Users` table instead of ASP.NET Core Identity | Identity adds four tables, mostly for features this app does not have. Only its password hasher is used, because hashing is easy to get wrong. |
 | Usernames are stored in lowercase | `Demo` and `demo` are the same account, without needing a second, normalized column. |
+| Interactions only store the user, the movie ID, the type and the time | TMDB stays the source of all movie data, so nothing in our own database gets outdated. The user, movie and type together are the primary key, so the same interaction cannot be stored twice. |
+| A dislike replaces a like and a favorite, and the other way around | Opposite opinions about the same movie make no sense, and would confuse the recommendations later. The watchlist is separate: it says what you want to see, not what you think of it. |
+| `PUT` and `DELETE` instead of one request that switches | Sending the same request twice, for example after a bad connection, gives the same result. |
+| Adding an interaction locks the user's row | Requests of one user that arrive at the same time are handled one by one. Otherwise a like and a dislike could both be stored. |
+| Your own lists get their movies through the TMDB cache | A page needs up to 20 TMDB requests the first time, because TMDB can only return one movie per request. After that they come from the cache. |
 | One-hour tokens, no refresh tokens | Less code and nothing extra to store. The cost is logging in again after an hour, and a token cannot be revoked before it expires. |
 | Endpoints need a login by default | Forgetting a setting on a new endpoint leaves it locked instead of open. A test lists the public ones. |
 | Rate limit on login and register | 10 requests per minute per IP address slows down password guessing. There is no lockout per account, which keeps the user data minimal. |
 | Passwords need 6 characters, but no symbols or digits | Length adds more strength than forced symbols, which people tend to add in predictable ways. |
 | Each search uses the TMDB endpoint that fits | No single one can do everything. The table above shows which one is used when. |
-| A title with filters combines two TMDB endpoints | No TMDB endpoint can do both. The app loads the first movies that match the title and the first that match the filters, checks each list against the other condition, and merges them. Only keeping movies that are in both lists loses too many, because both stop at the limit: for "star wars" with science fiction, 2 movies were left instead of 44. |
+| With a title, the app only uses TMDB's title search, and filters what it returns | One simple rule for every combination. The app keeps loading pages until enough movies pass the filters, so you always get as many as you asked for when they exist. That is usually fast: 100 movies called "hello" with at least one review take less than half a second. A common title with strict filters is the exception. "the" with Tom Hanks goes through all 500 pages that TMDB gives for one search, which takes about 25 seconds the first time. After that, the answers come from the cache. |
+| A new search cancels the previous one | A search through hundreds of pages would otherwise continue after you reset the form or look for something else. |
 | Several genres means all of them | Every extra filter narrows the search, so genres do too. |
-| Sorting reorders the loaded movies | It works the same for every kind of search. Letting TMDB sort by rating would put movies with a single 10/10 review on top. |
-| At most 500 movies per search | That takes 25 or a few more TMDB requests per endpoint, sent 10 at a time, because TMDB allows about 40 per second. |
+| Sorting reorders the movies that are shown | It works the same for every kind of search. Letting TMDB sort by rating would put movies with a single 10/10 review on top. |
+| At most 500 movies per search | Without a title and filters together, that takes 25 or a few more TMDB requests. They are sent 10 at a time, because TMDB allows about 40 per second. |
 | Extra pages make up for repeated movies | TMDB returns some movies on two pages: the first 100 most popular movies with 500 reviews held only 94 different ones. Repeats are dropped, and more pages are loaded until the limit is reached. |
 | People with the same name are told apart by votes | The person whose movies in that role have the most votes wins, unless someone else has exactly the name you typed. The page shows who was found. |
 | The page address contains the search | The back button, a reload and a shared link all show the same results. |

@@ -31,7 +31,10 @@ public static class AuthEndpoints
             : TypedResults.Problem(statusCode: StatusCodes.Status401Unauthorized, detail: "Wrong username or password.");
 
     private static async Task<Results<Ok<CurrentUser>, UnauthorizedHttpResult>> Me(ClaimsPrincipal principal, AppDbContext db) =>
-        Guid.TryParse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub), out var id) && await db.Users.FindAsync(id) is { } user
+        await db.Users.FindAsync(principal.Id()) is { } user
             ? TypedResults.Ok(new CurrentUser(user.Id, user.UserName))
             : TypedResults.Unauthorized();
+
+    // Every token we sign contains the user's id.
+    public static Guid Id(this ClaimsPrincipal principal) => Guid.Parse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
 }

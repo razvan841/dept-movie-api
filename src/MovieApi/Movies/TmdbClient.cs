@@ -7,7 +7,8 @@ using Polly.Timeout;
 
 namespace MovieApi.Movies;
 
-public record TmdbMatches(IReadOnlyList<TmdbMovie> Movies, int Total);
+// Total is null when there can be more matches, but nobody knows how many.
+public record TmdbMatches(IReadOnlyList<TmdbMovie> Movies, int? Total);
 
 public record TmdbPage<T>(T[] Results, int TotalPages, int TotalResults);
 
@@ -30,7 +31,6 @@ public record TmdbCredit(string Name, string? Job);
 
 public class TmdbClient(HttpClient http, HybridCache cache)
 {
-    private const int PageSize = 20;
     // TMDB allows about 40 requests per second.
     private const int ParallelRequests = 10;
 
@@ -40,13 +40,13 @@ public class TmdbClient(HttpClient http, HybridCache cache)
     };
 
     public Task<TmdbMatches> SearchAsync(
-        string title, int? year, bool includeAdult, int limit, CancellationToken cancellation) =>
+        string title, int? year, bool includeAdult, int limit, Func<TmdbMovie, bool>? filter, CancellationToken cancellation) =>
         GetMoviesAsync("search/movie", new()
         {
             ["query"] = title,
             ["primary_release_year"] = Text(year),
             ["include_adult"] = Text(includeAdult)
-        }, limit, cancellation);
+        }, limit, filter, cancellation);
 
     public Task<TmdbMatches> DiscoverAsync(SearchRequest request, CancellationToken cancellation) =>
         GetMoviesAsync("discover/movie", new()
@@ -58,7 +58,7 @@ public class TmdbClient(HttpClient http, HybridCache cache)
             ["vote_average.gte"] = Text(request.MinRating),
             ["vote_count.gte"] = Text(request.MinVotes),
             ["include_adult"] = Text(request.IncludeAdult)
-        }, request.Limit, cancellation);
+        }, request.Limit, filter: null, cancellation);
 
     public async Task<TmdbPerson[]> FindPeopleAsync(string name, bool includeAdult, CancellationToken cancellation) =>
         (await GetAsync<TmdbPage<TmdbPerson>>("search/person", new()
@@ -74,24 +74,31 @@ public class TmdbClient(HttpClient http, HybridCache cache)
     public Task<TmdbDetails?> GetDetailsAsync(int id, CancellationToken cancellation) =>
         GetAsync<TmdbDetails>($"movie/{id}", new() { ["append_to_response"] = "credits" }, cancellation);
 
+    // Loads pages until enough movies pass the filter, or until there are no more pages.
     private async Task<TmdbMatches> GetMoviesAsync(
-        string path, Dictionary<string, string?> parameters, int limit, CancellationToken cancellation)
+        string path, Dictionary<string, string?> parameters, int limit, Func<TmdbMovie, bool>? filter, CancellationToken cancellation)
     {
         var first = await GetPage(1);
-        var movies = first.Results.ToList();
+        var movies = first.Results.Where(Passes).ToList();
         var loadedPages = 1;
 
-        // TMDB repeats some movies on a later page, so reaching the limit can take a few extra pages.
         while (movies.Count < limit && loadedPages < first.TotalPages)
         {
-            var missingPages = Math.Min((limit - movies.Count + PageSize - 1) / PageSize, first.TotalPages - loadedPages);
-            var batch = Enumerable.Range(loadedPages + 1, Math.Min(missingPages, ParallelRequests)).ToList();
+            // Not every page adds 20 movies: some do not pass the filter, and TMDB repeats some on a later page.
+            // So the pages loaded so far tell how many more it probably takes. Without any movies yet, that is infinite.
+            var moviesPerPage = (double)movies.Count / loadedPages;
+            var missingPages = Math.Ceiling((limit - movies.Count) / moviesPerPage);
+            var availablePages = Math.Min(first.TotalPages - loadedPages, ParallelRequests);
+            var batch = Enumerable.Range(loadedPages + 1, (int)Math.Min(missingPages, availablePages)).ToList();
             var pages = await Task.WhenAll(batch.Select(GetPage));
-            movies = [.. movies.Concat(pages.SelectMany(page => page.Results)).DistinctBy(movie => movie.Id)];
+            movies = [.. movies.Concat(pages.SelectMany(page => page.Results).Where(Passes)).DistinctBy(movie => movie.Id)];
             loadedPages += batch.Count;
         }
 
-        return new TmdbMatches([.. movies.Take(limit)], first.TotalResults);
+        var total = filter is null ? first.TotalResults : loadedPages < first.TotalPages ? (int?)null : movies.Count;
+        return new TmdbMatches([.. movies.Take(limit)], total);
+
+        bool Passes(TmdbMovie movie) => filter is null || filter(movie);
 
         async Task<TmdbPage<TmdbMovie>> GetPage(int page) =>
             (await GetAsync<TmdbPage<TmdbMovie>>(path, new(parameters) { ["page"] = Text(page) }, cancellation))!;
