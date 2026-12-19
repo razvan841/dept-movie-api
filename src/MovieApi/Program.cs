@@ -10,18 +10,13 @@ var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = ar
 
 var postgres = builder.Configuration.Required("ConnectionStrings:Postgres");
 var redis = builder.Configuration.Required("ConnectionStrings:Redis");
-var tmdbToken = builder.Configuration.Required("Tmdb:AccessToken");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(postgres));
-builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
+builder.AddErrorHandling();
+builder.AddRateLimits();
 builder.AddAuth();
-builder.Services.AddScoped<MovieSearch>();
-builder.Services.AddHttpClient<TmdbClient>(http =>
-{
-    http.BaseAddress = new Uri("https://api.themoviedb.org/3/");
-    http.DefaultRequestHeaders.Authorization = new("Bearer", tmdbToken);
-});
+builder.AddMovies();
 
 // Postgres holds the users, so the app cannot work without it.
 // Redis is only a cache: losing it makes the app slower, not broken.
@@ -45,9 +40,10 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache"
 });
 
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
+// Comes after the login check, because movie requests are counted per user.
+app.UseRateLimiter();
 
 app.MapAuth();
 app.MapMovies();

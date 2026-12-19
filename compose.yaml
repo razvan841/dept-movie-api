@@ -9,7 +9,7 @@ services:
       - "8080:8080"
     environment:
       ConnectionStrings__Postgres: Host=postgres;Database=movieapi;Username=movieapi;Password=${POSTGRES_PASSWORD}
-      ConnectionStrings__Redis: redis:6379,abortConnect=false,connectTimeout=1000,asyncTimeout=1000,syncTimeout=1000
+      ConnectionStrings__Redis: redis:6379,abortConnect=false,connectTimeout=1000,asyncTimeout=250,syncTimeout=1000
       Jwt__SigningKey: ${Jwt__SigningKey:-}
       Tmdb__AccessToken: ${Tmdb__AccessToken:-}
     depends_on:

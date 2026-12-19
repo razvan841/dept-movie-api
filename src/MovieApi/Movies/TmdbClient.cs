@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Caching.Hybrid;
+using Polly.Timeout;
 
 namespace MovieApi.Movies;
 
@@ -26,7 +28,7 @@ public record TmdbMovieCredits(TmdbCredit[] Cast, TmdbCredit[] Crew);
 
 public record TmdbCredit(string Name, string? Job);
 
-public class TmdbClient(HttpClient http)
+public class TmdbClient(HttpClient http, HybridCache cache)
 {
     private const int PageSize = 20;
     // TMDB allows about 40 requests per second.
@@ -63,21 +65,14 @@ public class TmdbClient(HttpClient http)
         {
             ["query"] = name,
             ["include_adult"] = Text(includeAdult)
-        }, cancellation)).Results;
+        }, cancellation))!.Results;
 
-    public Task<TmdbPersonCredits> GetPersonCreditsAsync(int personId, CancellationToken cancellation) =>
-        GetAsync<TmdbPersonCredits>($"person/{personId}/movie_credits", [], cancellation);
+    public async Task<TmdbPersonCredits> GetPersonCreditsAsync(int personId, CancellationToken cancellation) =>
+        await GetAsync<TmdbPersonCredits>($"person/{personId}/movie_credits", [], cancellation) ?? new([], []);
 
     // Returns null when the movie does not exist.
-    public async Task<TmdbDetails?> GetDetailsAsync(int id, CancellationToken cancellation)
-    {
-        using var response = await http.GetAsync($"movie/{id}?append_to_response=credits", cancellation);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            return null;
-
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<TmdbDetails>(Json, cancellation);
-    }
+    public Task<TmdbDetails?> GetDetailsAsync(int id, CancellationToken cancellation) =>
+        GetAsync<TmdbDetails>($"movie/{id}", new() { ["append_to_response"] = "credits" }, cancellation);
 
     private async Task<TmdbMatches> GetMoviesAsync(
         string path, Dictionary<string, string?> parameters, int limit, CancellationToken cancellation)
@@ -98,12 +93,36 @@ public class TmdbClient(HttpClient http)
 
         return new TmdbMatches([.. movies.Take(limit)], first.TotalResults);
 
-        Task<TmdbPage<TmdbMovie>> GetPage(int page) =>
-            GetAsync<TmdbPage<TmdbMovie>>(path, new(parameters) { ["page"] = Text(page) }, cancellation);
+        async Task<TmdbPage<TmdbMovie>> GetPage(int page) =>
+            (await GetAsync<TmdbPage<TmdbMovie>>(path, new(parameters) { ["page"] = Text(page) }, cancellation))!;
     }
 
-    private async Task<T> GetAsync<T>(string path, Dictionary<string, string?> parameters, CancellationToken cancellation) =>
-        (await http.GetFromJsonAsync<T>(QueryHelpers.AddQueryString(path, parameters), Json, cancellation))!;
+    // Keeps every answer in the cache, under the address it came from. Failed requests are not kept.
+    private async Task<T?> GetAsync<T>(string path, Dictionary<string, string?> parameters, CancellationToken cancellation)
+        where T : class
+    {
+        var url = QueryHelpers.AddQueryString(path, parameters);
+        return await cache.GetOrCreateAsync("tmdb:" + url, async token => await FetchAsync<T>(url, token), cancellationToken: cancellation);
+    }
+
+    // Returns null when TMDB does not know the movie or person.
+    private async Task<T?> FetchAsync<T>(string url, CancellationToken cancellation) where T : class
+    {
+        try
+        {
+            using var response = await http.GetAsync(url, cancellation);
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                return null;
+
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<T>(Json, cancellation);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException or TimeoutRejectedException
+            or TaskCanceledException { InnerException: TimeoutException })
+        {
+            throw new TmdbException(exception);
+        }
+    }
 
     private static string? Text(int? value) => value?.ToString(CultureInfo.InvariantCulture);
 

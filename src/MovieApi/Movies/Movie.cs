@@ -15,16 +15,23 @@ public record MovieDetails(
     int Id, string Title, string? Tagline, DateOnly? ReleaseDate, string? Overview, string[] Genres, int? RuntimeMinutes,
     double Rating, int VoteCount, string[] Directors, string[] Cast, string? PosterUrl)
 {
-    private const int CastSize = 5;
+    private const int CastSize = 10;
 
-    public static MovieDetails From(TmdbDetails movie) => new(
+    public static MovieDetails From(TmdbDetails movie, string? actor) => new(
         movie.Id, movie.Title, movie.Tagline, TmdbFormat.Date(movie.ReleaseDate), movie.Overview,
         [.. movie.Genres.Select(genre => genre.Name)],
         movie.Runtime is > 0 ? movie.Runtime : null,
         movie.VoteAverage, movie.VoteCount,
         [.. movie.Credits.Crew.Where(person => person.Job == "Director").Select(person => person.Name)],
-        [.. movie.Credits.Cast.Take(CastSize).Select(person => person.Name)],
+        MainCast(movie.Credits.Cast, actor),
         TmdbFormat.PosterUrl(movie.PosterPath));
+
+    // The given actor is always included, even with a smaller role. Someone with two roles is only listed once.
+    private static string[] MainCast(TmdbCredit[] cast, string? actor)
+    {
+        var names = cast.Select(person => person.Name).Distinct().ToList();
+        return [.. names.Take(CastSize), .. names.Skip(CastSize).Where(name => name.Equals(actor, StringComparison.OrdinalIgnoreCase))];
+    }
 }
 
 public static class TmdbFormat

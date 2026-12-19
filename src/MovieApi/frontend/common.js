@@ -10,7 +10,7 @@ async function api(path, body) {
   try {
     response = await fetch(path, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) });
   } catch {
-    throw new Error('The server cannot be reached.');
+    throw new Error('We cannot reach the server. Please check your connection and try again.');
   }
 
   const data = await response.json().catch(() => null);
@@ -25,7 +25,7 @@ async function api(path, body) {
   }
 
   const validationErrors = Object.values(data?.errors ?? {}).flat().join(' ');
-  throw new Error(validationErrors || data?.detail || data?.title || 'Something went wrong.');
+  throw new Error(validationErrors || data?.detail || data?.title || 'Something went wrong. Please try again in a moment.');
 }
 
 // Movie texts come from outside, so they are only ever added as text, never as HTML.

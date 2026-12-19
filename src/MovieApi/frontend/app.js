@@ -1,6 +1,8 @@
 const form = $('search-form');
 let latestSearch = 0;
 
+form.elements.yearFrom.max = form.elements.yearTo.max = new Date().getFullYear();
+
 async function start() {
   if (!localStorage.getItem('token')) {
     if (sessionStorage.getItem('returnTo')) $('login-error').textContent = 'Please log in to continue.';
@@ -41,6 +43,7 @@ async function search() {
   $('results').replaceChildren();
   $('pager').hidden = true;
   $('status').textContent = '';
+  $('status').classList.remove('text-red-700');
   if (!location.search) return;
 
   $('status').textContent = 'Searching...';
@@ -48,7 +51,9 @@ async function search() {
     const data = await api(`/api/movies/search?${params}`);
     if (thisSearch === latestSearch) showResults(data, Number(form.elements.limit.value));
   } catch (error) {
-    if (thisSearch === latestSearch) $('status').textContent = error.message;
+    if (thisSearch !== latestSearch) return;
+    $('status').textContent = error.message;
+    $('status').classList.add('text-red-700');
   }
 }
 
@@ -80,7 +85,7 @@ function showResults({ results, page, totalPages, totalResults, totalMatches, ac
         element('h2', 'font-semibold', `${movie.title} (${movie.releaseDate?.slice(0, 4) ?? 'year unknown'})`),
         element('p', 'text-sm text-slate-600', [rating(movie), ...movie.genres].join(' · ')),
         element('p', 'mt-1 line-clamp-3', movie.overview || 'No plot available.')));
-    card.href = `movie.html?id=${movie.id}`;
+    card.href = `movie.html?${new URLSearchParams(actor ? { id: movie.id, actor } : { id: movie.id })}`;
     return element('li', '', card);
   }));
 

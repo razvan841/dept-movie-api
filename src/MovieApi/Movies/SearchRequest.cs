@@ -1,23 +1,22 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 
 namespace MovieApi.Movies;
 
 public record SearchRequest(
-    [StringLength(100)] string? Title,
-    [StringLength(100)] string? Actor,
-    [StringLength(100)] string? Director,
-    [Range(SearchRequest.FirstYear, SearchRequest.LastYear)] int? YearFrom,
-    [Range(SearchRequest.FirstYear, SearchRequest.LastYear)] int? YearTo,
+    [StringLength(100, ErrorMessage = "Title can be at most {1} characters long.")] string? Title,
+    [StringLength(100, ErrorMessage = "Actor can be at most {1} characters long.")] string? Actor,
+    [StringLength(100, ErrorMessage = "Director can be at most {1} characters long.")] string? Director,
+    [MovieYear(ErrorMessage = "Year from must be between {1} and {2}.")] int? YearFrom,
+    [MovieYear(ErrorMessage = "Year to must be between {1} and {2}.")] int? YearTo,
     int[]? Genre,
-    [Range(0.0, 10.0)] double? MinRating,
-    [Range(0, int.MaxValue)] int? MinVotes,
+    [Range(0.0, 10.0, ErrorMessage = "Min. rating must be between {1} and {2}.")] double? MinRating,
+    [Range(0, int.MaxValue, ErrorMessage = "Min. reviews cannot be negative.")] int? MinVotes,
     [AllowedValues(null, "rating", "votes", "newest", "oldest", ErrorMessage = "Sort must be rating, votes, newest or oldest.")] string? Sort,
     bool IncludeAdult = false,
-    [Range(1, SearchRequest.MaxLimit)] int Limit = 100,
-    [Range(1, SearchRequest.MaxLimit / SearchRequest.PageSize)] int Page = 1)
+    [Range(1, SearchRequest.MaxLimit, ErrorMessage = "You can load between {1} and {2} movies.")] int Limit = 100,
+    [Range(1, SearchRequest.MaxLimit / SearchRequest.PageSize, ErrorMessage = "Page must be between {1} and {2}.")] int Page = 1)
 {
-    public const int FirstYear = 1874;
-    public const int LastYear = 2030;
     public const int MaxLimit = 500;
     public const int PageSize = 20;
 
@@ -39,4 +38,17 @@ public record SearchRequest(
             && (MinVotes is null || movie.VoteCount >= MinVotes)
             && (IncludeAdult || !movie.Adult);
     }
+}
+
+public class MovieYearAttribute : ValidationAttribute
+{
+    private const int FirstYear = 1930;
+
+    // Looked up for every request, so the app does not even need a restart in the new year.
+    private static int LastYear => DateTime.UtcNow.Year;
+
+    public override bool IsValid(object? value) => value is not int year || (year >= FirstYear && year <= LastYear);
+
+    public override string FormatErrorMessage(string name) =>
+        string.Format(CultureInfo.InvariantCulture, ErrorMessageString, name, FirstYear, LastYear);
 }

@@ -1,7 +1,10 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
+using MovieApi.Auth;
+using MovieApi.Data;
 using MovieApi.Movies;
 using Testcontainers.PostgreSql;
 
@@ -15,6 +18,21 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
 
     public FakeTmdb Tmdb { get; } = new();
 
+    // Every call is a different user.
+    public HttpClient CreateLoggedInClient()
+    {
+        var client = CreateClient();
+        var user = new User { Id = Guid.NewGuid(), UserName = "tester" };
+        client.DefaultRequestHeaders.Authorization = new("Bearer", Services.GetRequiredService<TokenService>().Create(user).AccessToken);
+        return client;
+    }
+
+    public void ResetTmdb()
+    {
+        Tmdb.Reset();
+        ((MemoryCache)Services.GetRequiredService<IMemoryCache>()).Clear();
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder host)
     {
         // The same mode as in Docker. Development mode handles some errors differently.
@@ -25,6 +43,7 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
         host.UseSetting("Jwt:SigningKey", SigningKey);
         host.UseSetting("Tmdb:AccessToken", TmdbToken);
         host.UseSetting("RateLimits:AuthPerMinute", "100000");
+        host.UseSetting("RateLimits:MoviesPerMinute", "100000");
         host.ConfigureTestServices(services =>
             services.AddHttpClient<TmdbClient>().ConfigurePrimaryHttpMessageHandler(() => Tmdb));
         foreach (var (key, value) in settings)

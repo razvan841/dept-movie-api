@@ -11,7 +11,7 @@ public static class AuthEndpoints
 {
     public static void MapAuth(this WebApplication app)
     {
-        var auth = app.MapGroup("/api/auth").AllowAnonymous().RequireRateLimiting(AuthSetup.RateLimitPolicy);
+        var auth = app.MapGroup("/api/auth").AllowAnonymous().RequireRateLimiting(RateLimits.Auth);
         auth.MapPost("/register", Register);
         auth.MapPost("/login", Login);
 

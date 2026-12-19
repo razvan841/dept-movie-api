@@ -54,7 +54,7 @@ public class FakeTmdb : HttpMessageHandler
     }
 
     // Splits the movies into pages of 20, like TMDB does.
-    private static HttpResponseMessage MoviePage(Uri url, IReadOnlyList<object> movies, int total)
+    public static HttpResponseMessage MoviePage(Uri url, IReadOnlyList<object> movies, int total)
     {
         var page = int.Parse(QueryHelpers.ParseQuery(url.Query)["page"]!);
         return Ok(new

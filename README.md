@@ -5,8 +5,7 @@ A small website for searching movie information, built for the DEPT® backend ca
 **Stack:** ASP.NET Core (.NET 10), PostgreSQL, Redis, plain JavaScript with Tailwind.
 Movie data comes from [TMDB](https://www.themoviedb.org/).
 
-**Status:** you can register, log in, find movies by title, actor, director, year and more, and open a page for each
-movie. Caching and better handling of TMDB errors come next.
+**Status:** phases 0 to 3 of the [implementation phases](#implementation-phases) are finished.
 
 ## Run it
 
@@ -40,7 +39,7 @@ dotnet test
 | `POST /api/auth/login` | No | Returns a token |
 | `GET /api/me` | Yes | Returns the logged-in user |
 | `GET /api/movies/search` | Yes | Finds movies, 20 per page |
-| `GET /api/movies/{id}` | Yes | Returns the details of one movie |
+| `GET /api/movies/{id}` | Yes | Returns the details of one movie, with the first 10 actors. Add `?actor=Stan Lee` to include that actor as well when they come later in the cast |
 | `GET /api/genres` | Yes | Lists the genres to filter on |
 | `GET /health` | No | Reports whether PostgreSQL and Redis are reachable |
 
@@ -54,7 +53,7 @@ needs at least one parameter other than `includeAdult`, `sort`, `limit` and `pag
 | Parameter | Meaning |
 |---|---|
 | `title`, `actor`, `director` | Text to look for, at most 100 characters each |
-| `yearFrom`, `yearTo` | Release years, from 1874 to 2030. Use the same value twice for a single year |
+| `yearFrom`, `yearTo` | Release years, from 1930 to the current year. Use the same value twice for a single year |
 | `genre` | Genre ID, from `/api/genres`. Repeat it to find movies that have all of those genres: `genre=27&genre=35` |
 | `minRating` | Minimum rating, from 0 to 10 |
 | `minVotes` | Minimum number of reviews. TMDB calls them votes |
@@ -66,6 +65,23 @@ needs at least one parameter other than `includeAdult`, `sort`, `limit` and `pag
 In the response, `totalResults` counts the movies you can page through, and `totalMatches` is how many there were before
 the limit. For a title with filters, which uses two TMDB endpoints, that is the smaller of their two totals.
 `actor` and `director` contain the full names of the people that were found.
+
+### Errors
+
+Every error is JSON in the same format, [ProblemDetails](https://www.rfc-editor.org/rfc/rfc9457). The text is in `detail`,
+or in `errors` when specific fields are wrong. It is written for users, and the page shows it as it is.
+Technical details only go to the log.
+
+| Status | When |
+|---|---|
+| 400 | A field has a wrong value, for example "Year from must be a whole number." |
+| 401 | Not logged in, the token has expired, or the username or password is wrong |
+| 404 | The movie or address does not exist |
+| 409 | The username is already taken |
+| 415 | The request is not JSON |
+| 429 | Too many requests. The `Retry-After` header says how many seconds to wait |
+| 500 | Something unexpected went wrong on our side |
+| 503 | TMDB does not respond, is too busy, or does not accept our access token |
 
 ## TMDB
 
@@ -314,6 +330,19 @@ There are five more: `recommendations` and `similar` (movies, with the same fiel
 
 </details>
 
+## Implementation phases
+
+The project is built in phases. Each phase ends with a working and tested app.
+
+| Phase | What it adds | Status |
+|---|---|---|
+| 0. Setup | The API and test project, Docker Compose with PostgreSQL and Redis, and `/health` | Done |
+| 1. Users | Register and log in with bearer tokens, hashed passwords, and a limit on login attempts. Everything else needs a login | Done |
+| 2. Movies | Search by title, actor and director, with filters, sorting and pages. The web page, including a page for each movie | Done |
+| 3. Reliability | A Redis cache, time limits and retries for TMDB, a request limit per user, and clear error messages | Done |
+| 4. Interactions | Like, dislike, watchlist and favorites, stored in PostgreSQL | Next |
+| 5. Recommendations | Sort search results by how well they fit a user's taste, based on those interactions | Planned. Needs TMDB's permission first, because its terms restrict use with machine learning |
+
 ## Decisions
 
 | Decision | Why |
@@ -321,7 +350,11 @@ There are five more: `recommendations` and `similar` (movies, with the same fiel
 | TMDB as the movie API | It is free for non-commercial use, and one search call returns title, release date, plot and genres. IMDb's own API is a paid product. |
 | One API project and one test project | The app is small. More layers would add files without making it easier to follow. |
 | Redis is optional at runtime, PostgreSQL is not | Redis only holds cached data, so losing it should make the app slower, not break it. `/health` reports `Degraded` without Redis and `Unhealthy` without PostgreSQL. |
-| Redis calls give up after 1 second | The client waits 5 seconds by default, which is slower than skipping the cache and asking TMDB directly. |
+| Without Redis, the app continues at once | It asks TMDB directly instead of waiting for Redis to come back. If Redis is reachable but hangs, each call gives up after a quarter of a second, instead of the default 5 seconds. `/health` shows when Redis is missing. |
+| TMDB's answers are cached for an hour | Sorting, going to another page and repeating a search need no new TMDB requests, and a higher limit only loads the extra movies. All users share the cache. Ratings and popularity change daily, so an hour is recent enough. |
+| The cache has two layers | .NET's `HybridCache` keeps answers in the app's memory, which is fastest, and in Redis, which survives a restart of the app. When several users search for the same thing at once, only one request goes to TMDB. |
+| TMDB requests are retried twice | Short problems go unnoticed. An attempt may take 3 seconds and a request with its retries 10, so nobody waits long for an error. Requests that TMDB rejects, for example because of a wrong token, are not retried. |
+| 60 movie requests per minute per user | That is enough for fast browsing, and it stops a script from using up the requests that TMDB allows us. |
 | Secrets come from `.env` | Git ignores that file, so they are never committed. The app refuses to start if one it needs is missing. |
 | PostgreSQL and Redis only listen on `127.0.0.1` | You can open them with a database viewer on your own machine, but they are not reachable from the network. |
 | A small `Users` table instead of ASP.NET Core Identity | Identity adds four tables, mostly for features this app does not have. Only its password hasher is used, because hashing is easy to get wrong. |

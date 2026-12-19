@@ -8,8 +8,11 @@ function people(label, role, names) {
 }
 
 async function showMovie() {
-  const id = new URLSearchParams(location.search).get('id') ?? '';
-  const movie = await api(`/api/movies/${encodeURIComponent(id)}`);
+  const params = new URLSearchParams(location.search);
+  const id = params.get('id') ?? '';
+  // Set when you come from a search for an actor, so the cast always includes them.
+  const actor = params.get('actor') ?? '';
+  const movie = await api(`/api/movies/${encodeURIComponent(id)}?${new URLSearchParams({ actor })}`);
   document.title = movie.title;
 
   const released = movie.releaseDate && new Date(movie.releaseDate).toLocaleDateString('en-GB', { dateStyle: 'long', timeZone: 'UTC' });
@@ -30,4 +33,4 @@ async function showMovie() {
 $('back').hidden = history.length < 2;
 $('back').addEventListener('click', () => history.back());
 
-showMovie().catch(error => $('movie').textContent = error.message);
+showMovie().catch(error => $('movie').replaceChildren(element('p', 'text-red-700', error.message)));

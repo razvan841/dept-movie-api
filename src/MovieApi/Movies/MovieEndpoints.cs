@@ -10,8 +10,10 @@ public static class MovieEndpoints
     public static void MapMovies(this WebApplication app)
     {
         app.MapGet("/api/genres", () => Genres.All);
-        app.MapGet("/api/movies/search", Search);
-        app.MapGet("/api/movies/{id:int}", Details);
+
+        var movies = app.MapGroup("/api/movies").RequireRateLimiting(RateLimits.Movies);
+        movies.MapGet("/search", Search);
+        movies.MapGet("/{id:int}", Details);
     }
 
     private static async Task<Results<Ok<SearchResponse>, ValidationProblem>> Search(
@@ -43,9 +45,9 @@ public static class MovieEndpoints
     }
 
     private static async Task<Results<Ok<MovieDetails>, ProblemHttpResult>> Details(
-        int id, TmdbClient tmdb, CancellationToken cancellation) =>
+        int id, string? actor, TmdbClient tmdb, CancellationToken cancellation) =>
         await tmdb.GetDetailsAsync(id, cancellation) is { } movie
-            ? TypedResults.Ok(MovieDetails.From(movie))
+            ? TypedResults.Ok(MovieDetails.From(movie, actor))
             : TypedResults.Problem(statusCode: StatusCodes.Status404NotFound, detail: "This movie does not exist.");
 
     private static ValidationProblem Invalid(string field, string message) =>

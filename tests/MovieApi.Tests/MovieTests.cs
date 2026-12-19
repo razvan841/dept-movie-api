@@ -3,9 +3,6 @@ using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.DependencyInjection;
-using MovieApi.Auth;
-using MovieApi.Data;
 using MovieApi.Movies;
 
 namespace MovieApi.Tests;
@@ -20,11 +17,9 @@ public class MovieTests
 
     public MovieTests(ApiFixture fixture)
     {
+        fixture.Api.ResetTmdb();
         _tmdb = fixture.Api.Tmdb;
-        _tmdb.Reset();
-        _client = fixture.Api.CreateClient();
-        var token = fixture.Api.Services.GetRequiredService<TokenService>().Create(new User { Id = Guid.NewGuid(), UserName = "tester" });
-        _client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+        _client = fixture.Api.CreateLoggedInClient();
     }
 
     [Theory]
@@ -356,7 +351,7 @@ public class MovieTests
     [Theory]
     [InlineData("yearFrom=abc")]
     [InlineData("yearFrom=1873")]
-    [InlineData("yearTo=2031")]
+    [InlineData("yearTo=3000")]
     [InlineData("yearFrom=2001&yearTo=2000")]
     [InlineData("genre=horror")]
     [InlineData("genre=27&genre=horror")]
@@ -392,7 +387,7 @@ public class MovieTests
     }
 
     [Fact]
-    public async Task Details_include_directors_and_the_first_five_cast_members()
+    public async Task Details_are_formatted_for_presentation()
     {
         _tmdb.Respond(_ => Json("""
             {
@@ -400,7 +395,7 @@ public class MovieTests
               "release_date": "2010-07-15", "runtime": 148, "poster_path": "/p.jpg", "vote_average": 8.4, "vote_count": 39000,
               "genres": [{ "id": 28, "name": "Action" }, { "id": 878, "name": "Science Fiction" }],
               "credits": {
-                "cast": [{ "name": "A" }, { "name": "B" }, { "name": "C" }, { "name": "D" }, { "name": "E" }, { "name": "F" }],
+                "cast": [{ "name": "Leonardo DiCaprio" }, { "name": "Elliot Page" }],
                 "crew": [{ "name": "Writer", "job": "Screenplay" }, { "name": "Christopher Nolan", "job": "Director" }]
               }
             }
@@ -412,7 +407,29 @@ public class MovieTests
         Assert.Equal(("Inception", 148, new DateOnly(2010, 7, 15)), (movie!.Title, movie.RuntimeMinutes, movie.ReleaseDate));
         Assert.Equal(["Action", "Science Fiction"], movie.Genres);
         Assert.Equal(["Christopher Nolan"], movie.Directors);
-        Assert.Equal(["A", "B", "C", "D", "E"], movie.Cast);
+        Assert.Equal(["Leonardo DiCaprio", "Elliot Page"], movie.Cast);
+    }
+
+    [Theory]
+    [InlineData("", "ABCDEFGHIJ")]
+    [InlineData("?actor=", "ABCDEFGHIJ")]
+    [InlineData("?actor=l", "ABCDEFGHIJL")]
+    [InlineData("?actor=B", "ABCDEFGHIJ")]
+    [InlineData("?actor=Z", "ABCDEFGHIJ")]
+    public async Task Details_show_ten_actors_and_the_one_you_searched_for(string query, string expected)
+    {
+        // A plays two roles, so they are in the list twice.
+        var cast = string.Join(',', "AABCDEFGHIJKLM".Select(name => $$"""{ "name": "{{name}}" }"""));
+        _tmdb.Respond(_ => Json($$"""
+            {
+              "id": 1, "title": "Big cast", "vote_average": 0, "vote_count": 0, "genres": [],
+              "credits": { "cast": [{{cast}}], "crew": [] }
+            }
+            """));
+
+        var movie = await _client.GetFromJsonAsync<MovieDetails>("/api/movies/1" + query);
+
+        Assert.Equal(expected, string.Concat(movie!.Cast));
     }
 
     [Fact]
@@ -466,7 +483,7 @@ public class MovieTests
     private static Dictionary<string, string> Parameters(HttpRequestMessage request) =>
         QueryHelpers.ParseQuery(request.RequestUri!.Query).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
 
-    private static object Movie(
+    public static object Movie(
         int id, double rating = 5, int[]? genres = null, string date = "2000-01-01", string? poster = "/p.jpg",
         int votes = 100, bool adult = false, string? title = null, string? job = null) => new
     {
