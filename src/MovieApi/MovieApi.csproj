@@ -17,6 +17,8 @@
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.1" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageReference Include="Microsoft.ML.Tokenizers" Version="3.0.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
   </ItemGroup>
 
@@ -24,5 +26,24 @@
     <!-- Only a folder named wwwroot is published by default. -->
     <Content Include="frontend/**" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- The model that compares movies, all-MiniLM-L6-v2. The first build downloads it (23 MB) into obj. -->
+  <PropertyGroup>
+    <MovieEncoderUrl>https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/1110a243fdf4706b3f48f1d95db1a4f5529b4d41</MovieEncoderUrl>
+    <MovieEncoderFolder>obj/movie-encoder</MovieEncoderFolder>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <MovieEncoderFile Include="model.onnx" Source="onnx/model_quint8_avx2.onnx" Sha256="b941bf19f1f1283680f449fa6a7336bb5600bdcd5f84d10ddc5cd72218a0fd21" />
+    <MovieEncoderFile Include="vocab.txt" Source="vocab.txt" Sha256="07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3" />
+    <None Include="@(MovieEncoderFile->'$(MovieEncoderFolder)/%(Identity)')" Link="movie-encoder/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="DownloadMovieEncoder" BeforeTargets="BeforeBuild"
+          Condition="!Exists('$(MovieEncoderFolder)/model.onnx') Or !Exists('$(MovieEncoderFolder)/vocab.txt')">
+    <DownloadFile SourceUrl="$(MovieEncoderUrl)/%(MovieEncoderFile.Source)" DestinationFolder="$(MovieEncoderFolder)/download" DestinationFileName="%(MovieEncoderFile.Identity)" Retries="3" />
+    <VerifyFileHash File="$(MovieEncoderFolder)/download/%(MovieEncoderFile.Identity)" Hash="%(MovieEncoderFile.Sha256)" />
+    <Move SourceFiles="$(MovieEncoderFolder)/download/%(MovieEncoderFile.Identity)" DestinationFolder="$(MovieEncoderFolder)" />
+  </Target>
 
 </Project>

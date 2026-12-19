@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -18,12 +19,23 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
 
     public FakeTmdb Tmdb { get; } = new();
 
-    // Every call is a different user.
+    // Every call is a different user, who is not in the database.
     public HttpClient CreateLoggedInClient()
     {
         var client = CreateClient();
         var user = new User { Id = Guid.NewGuid(), UserName = "tester" };
         client.DefaultRequestHeaders.Authorization = new("Bearer", Services.GetRequiredService<TokenService>().Create(user).AccessToken);
+        return client;
+    }
+
+    // Every call is a different user, who can also store interactions.
+    public async Task<HttpClient> CreateRegisteredClientAsync()
+    {
+        var client = CreateClient();
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/register", new { userName = $"user-{Guid.NewGuid():N}"[..20], password = "a-good-password" });
+        var token = await response.Content.ReadFromJsonAsync<TokenResponse>();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token!.AccessToken);
         return client;
     }
 

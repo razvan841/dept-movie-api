@@ -8,6 +8,9 @@ public class InteractionService(AppDbContext db)
     public Task<string[]> GetTypesAsync(Guid userId, int movieId, CancellationToken cancellation) =>
         OfMovie(userId, movieId).Select(i => i.Type).Order().ToArrayAsync(cancellation);
 
+    public Task<Interaction[]> GetAllAsync(Guid userId, CancellationToken cancellation) =>
+        db.Interactions.AsNoTracking().Where(i => i.UserId == userId).ToArrayAsync(cancellation);
+
     // Returns false when the user no longer exists.
     public async Task<bool> AddAsync(Guid userId, int movieId, string type, CancellationToken cancellation)
     {

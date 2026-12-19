@@ -2,10 +2,14 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.WebUtilities;
+using MovieApi.Movies;
 
 namespace MovieApi.Tests;
 
 public record FakePerson(int Id, string Name, object[] Cast, object[] Crew);
+
+public record FakeMovie(
+    int Id, string Title = "", string Plot = "", int Genre = 0, double Rating = 6, int Votes = 0, bool Listed = true);
 
 // Stands in for TMDB, so the tests never call the real API.
 public class FakeTmdb : HttpMessageHandler
@@ -53,6 +57,28 @@ public class FakeTmdb : HttpMessageHandler
             vote_average = 5, vote_count = 100, genres = new[] { new { id = 27, name = "Horror" } },
             credits = new { cast = Array.Empty<object>(), crew = Array.Empty<object>() }
         });
+    });
+
+    // Discover returns the listed movies, and all movies have details.
+    public void RespondWithLibrary(params FakeMovie[] movies) => Respond(url =>
+    {
+        if (url.AbsolutePath == "/3/discover/movie")
+        {
+            var listed = movies.Where(movie => movie.Listed).Select(movie => new
+            {
+                id = movie.Id, title = movie.Title, overview = movie.Plot, genre_ids = new[] { movie.Genre },
+                vote_average = movie.Rating, vote_count = movie.Votes, adult = false
+            }).ToList();
+            return MoviePage(url, listed, listed.Count);
+        }
+
+        return movies.SingleOrDefault(movie => url.AbsolutePath == $"/3/movie/{movie.Id}") is not { } found
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : Ok(new
+            {
+                id = found.Id, title = found.Title, overview = found.Plot, genres = Genres.All.Where(genre => genre.Id == found.Genre),
+                vote_average = found.Rating, vote_count = found.Votes, credits = new { cast = Array.Empty<object>(), crew = Array.Empty<object>() }
+            });
     });
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

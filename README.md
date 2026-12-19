@@ -5,7 +5,7 @@ A small website for searching movie information, built for the DEPT® backend ca
 **Stack:** ASP.NET Core (.NET 10), PostgreSQL, Redis, plain JavaScript with Tailwind.
 Movie data comes from [TMDB](https://www.themoviedb.org/).
 
-**Status:** phases 0 to 4 of the [implementation phases](#implementation-phases) are finished.
+**Status:** all [implementation phases](#implementation-phases) are finished.
 
 ## Run it
 
@@ -15,7 +15,7 @@ You need Docker.
    - `POSTGRES_PASSWORD`: anything you like, letters and digits only.
    - `Jwt__SigningKey`: at least 32 characters. `openssl rand -base64 48` generates a good one.
    - `Tmdb__AccessToken`: the "API Read Access Token" from the API settings of a free [TMDB](https://www.themoviedb.org/) account.
-2. Run `docker compose up --build`.
+2. Run `docker compose up --build`. The first build also downloads the model that compares movies (23 MB).
 3. Open http://localhost:8080 and log in with the demo account below, or register.
 
 The tables and a demo account are created on startup. On the very first start, the log shows one failed
@@ -61,7 +61,7 @@ needs at least one parameter other than `includeAdult`, `sort`, `limit` and `pag
 | `minRating` | Minimum rating, from 0 to 10 |
 | `minVotes` | Minimum number of reviews. TMDB calls them votes |
 | `includeAdult` | `true` to include adult movies. They are left out by default |
-| `sort` | `rating` or `votes` (number of reviews), highest first, or `newest` or `oldest` by release date. It reorders the movies that are shown |
+| `sort` | `recommended` for [your taste](#recommendations), `rating` or `votes` (number of reviews), highest first, or `newest` or `oldest` by release date. It reorders the movies that are shown |
 | `limit` | How many movies to show, from 1 to 500. The default is 100 |
 | `page` | Page number, from 1 to 25 |
 
@@ -99,7 +99,7 @@ The app uses these endpoints of `https://api.themoviedb.org/3`:
 | `GET /discover/movie` | Searches with only filters, so without a title, actor or director. TMDB applies the filters itself, and returns the most popular movies first. It has no text search. |
 | `GET /search/person` | Finds the people behind the name of an actor or director. |
 | `GET /person/{id}/movie_credits` | Returns every movie a person worked on, and what they did. Our backend applies the filters. Together with a title, it tells which of the movies that were found are theirs. |
-| `GET /movie/{id}` | Returns everything about one movie, for the movie page and your own lists. Extras such as the cast are separate endpoints, but `append_to_response` adds up to 20 of them to the same request. The app adds `credits`, for the directors and cast. |
+| `GET /movie/{id}` | Returns everything about one movie, for the movie page, your own lists, and the movies that recommendations are based on. Extras such as the cast are separate endpoints, but `append_to_response` adds up to 20 of them to the same request. The app adds `credits`, for the directors and cast. |
 
 Discover can search by person too, but it cannot tell a director from the rest of the crew. For Steven Spielberg it
 returned 177 movies, including *Shrek*, while he directed 45. That is why people are looked up through their credits.
@@ -334,6 +334,49 @@ There are five more: `recommendations` and `similar` (movies, with the same fiel
 
 </details>
 
+## Recommendations
+
+"Recommended for you" sorts the search results. Every movie gets one score:
+
+```
+score = w × taste + (1 - w) × reviews        w = feedback / (feedback + 5)
+```
+
+`feedback` is the number of movies a user liked, disliked, saved or favorited. Without feedback only the reviews count,
+with 5 movies both parts count equally, and with 20 movies taste counts for 80%.
+
+**Taste** is content-based: it compares what movies are about. The plot and title count for 60%, and the genres for 40%.
+
+The plot and title go through a sentence encoder as one text. The encoder is
+[all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), a small model from the BERT family with an
+Apache 2.0 license. It turns a text into 384 numbers that describe its meaning. "A crew of astronauts travels through space"
+and "A spaceship flies to a distant planet" share no important word, but their similarity is 0.44. With "A cook opens a
+restaurant", the first one only gets 0.01.
+
+Each of TMDB's 19 genres adds one more number: whether the movie has that genre or not.
+
+The user's taste is the sum of the movies they gave feedback on: a favorite counts for 1, a like for 0.6, the watchlist
+for 0.3 and a dislike for -0.5. The cosine similarity between that sum and a movie is its taste score.
+
+**Reviews** is the rating, corrected for the number of reviews:
+
+```
+reviews = (number of reviews × rating + 100 × 6) / (number of reviews + 100) / 10
+```
+
+A movie with a 10 from 2 reviews counts as a 6.1, while an 8 from 5,000 reviews stays an 8.
+
+A small check shows how well this works. It uses 559 popular movies and ten invented tastes, each with feedback on 3 to 7
+movies. Four tastes follow a genre, such as horror. Six follow a theme, such as time travel or boxing. For each taste, 8 other
+movies should end up high in the list. This is their average place, where 0% is the top and 50% is halfway:
+
+| Sorted by | Genre tastes | Theme tastes |
+|---|---|---|
+| Reviews only | 56% | 53% |
+| The score above | 5% | 10% |
+
+The 60% and 40% were chosen with these same tastes, so expect somewhat less from a real user.
+
 ## Implementation phases
 
 The project is built in phases. Each phase ends with a working and tested app.
@@ -345,7 +388,7 @@ The project is built in phases. Each phase ends with a working and tested app.
 | 2. Movies | Search by title, actor and director, with filters, sorting and pages. The web page, including a page for each movie | Done |
 | 3. Reliability | A Redis cache, time limits and retries for TMDB, a request limit per user, and clear error messages | Done |
 | 4. Interactions | Like, dislike, watchlist and favorites, stored in PostgreSQL. A page with your own lists | Done |
-| 5. Recommendations | Sort search results by how well they fit a user's taste, based on those interactions | Next. Needs TMDB's permission first, because its terms restrict use with machine learning |
+| 5. Recommendations | Sort search results by how well they fit a user's taste and by their reviews. A sentence encoder compares the movies | Done |
 
 ## Decisions
 
@@ -364,11 +407,19 @@ The project is built in phases. Each phase ends with a working and tested app.
 | A small `Users` table instead of ASP.NET Core Identity | Identity adds four tables, mostly for features this app does not have. Only its password hasher is used, because hashing is easy to get wrong. |
 | Usernames are stored in lowercase | `Demo` and `demo` are the same account, without needing a second, normalized column. |
 | Interactions only store the user, the movie ID, the type and the time | TMDB stays the source of all movie data, so nothing in our own database gets outdated. The user, movie and type together are the primary key, so the same interaction cannot be stored twice. |
-| A dislike replaces a like and a favorite, and the other way around | Opposite opinions about the same movie make no sense, and would confuse the recommendations later. The watchlist is separate: it says what you want to see, not what you think of it. |
+| A dislike replaces a like and a favorite, and the other way around | Opposite opinions about the same movie make no sense, and would confuse the recommendations. The watchlist is separate: it says what you want to see, not what you think of it. |
 | `PUT` and `DELETE` instead of one request that switches | Sending the same request twice, for example after a bad connection, gives the same result. |
 | Adding an interaction locks the user's row | Requests of one user that arrive at the same time are handled one by one. Otherwise a like and a dislike could both be stored. |
 | Your own lists get their movies through the TMDB cache | A page needs up to 20 TMDB requests the first time, because TMDB can only return one movie per request. After that they come from the cache. |
+| Recommendations are calculated on demand | Only the interactions are stored. Search results already contain the rating, plot, genres and title, so only the movies with feedback need a request of their own. A new like counts immediately. The 384 numbers of a movie are cached for an hour, like TMDB's answers. |
+| Genres are compared separately from the text | As part of the text, they got lost between the words of the plot. In the check above, that version only reached 13% and 16%. |
+| Cosine similarity, without training a model | It needs no data from other users and works from the first like. The cost is that nobody can say what each of the 384 numbers means. |
+| The sentence encoder runs inside the app | ONNX Runtime runs the model in C#, on the processor. There is no Python service, extra container or paid API to set up, and no movie data is sent to anyone. |
+| The compact version of the model | It is 23 MB instead of 90 MB, because it stores rounded numbers. In the check above, it did as well as the full model. |
+| The build downloads the model | That keeps a large file out of Git. The version is fixed and checked with a hash. |
+| TMDB's terms | They restrict using its data with machine learning. Here an existing model reads the plots, genres and titles, and nothing is trained on them. This is a local demo that is not deployed. Check the terms before using it for anything else. |
 | One-hour tokens, no refresh tokens | Less code and nothing extra to store. The cost is logging in again after an hour, and a token cannot be revoked before it expires. |
+| Tokens have no start time | Docker's clock on Windows can jump back a few seconds. A new token would then be "not valid yet", and you would land on the login page again. |
 | Endpoints need a login by default | Forgetting a setting on a new endpoint leaves it locked instead of open. A test lists the public ones. |
 | Rate limit on login and register | 10 requests per minute per IP address slows down password guessing. There is no lockout per account, which keeps the user data minimal. |
 | Passwords need 6 characters, but no symbols or digits | Length adds more strength than forced symbols, which people tend to add in predictable ways. |

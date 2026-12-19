@@ -6,6 +6,7 @@ using MovieApi.Auth;
 using MovieApi.Data;
 using MovieApi.Interactions;
 using MovieApi.Movies;
+using MovieApi.Recommendations;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = "frontend" });
 
@@ -19,6 +20,8 @@ builder.AddRateLimits();
 builder.AddAuth();
 builder.AddMovies();
 builder.Services.AddScoped<InteractionService>();
+builder.Services.AddScoped<Recommender>();
+builder.Services.AddSingleton<MovieEncoder>();
 
 // Postgres holds the users, so the app cannot work without it.
 // Redis is only a cache: losing it makes the app slower, not broken.

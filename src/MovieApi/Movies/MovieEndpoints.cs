@@ -20,7 +20,7 @@ public static class MovieEndpoints
     }
 
     private static async Task<Results<Ok<SearchResponse>, ValidationProblem>> Search(
-        [AsParameters] SearchRequest request, MovieSearch search, CancellationToken cancellation)
+        [AsParameters] SearchRequest request, ClaimsPrincipal user, MovieSearch search, CancellationToken cancellation)
     {
         if (request.IsEmpty)
             return Invalid("Search", "Fill in at least one search field.");
@@ -36,7 +36,7 @@ public static class MovieEndpoints
         if (director is null && !string.IsNullOrWhiteSpace(request.Director))
             return Invalid(nameof(request.Director), $"No director named \"{request.Director}\" was found.");
 
-        var (movies, total) = await search.FindMoviesAsync(request, actor, director, cancellation);
+        var (movies, total) = await search.FindMoviesAsync(request, actor, director, user.Id(), cancellation);
         return TypedResults.Ok(new SearchResponse(
             [.. movies.Skip((request.Page - 1) * SearchRequest.PageSize).Take(SearchRequest.PageSize).Select(MovieSummary.From)],
             request.Page,

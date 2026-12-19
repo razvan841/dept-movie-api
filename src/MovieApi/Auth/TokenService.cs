@@ -32,12 +32,12 @@ public class TokenService
         var now = DateTimeOffset.UtcNow;
         var expiresAt = now + Lifetime;
 
-        var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        var handler = new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false };
+        var token = handler.CreateToken(new SecurityTokenDescriptor
         {
             Issuer = Issuer,
             Audience = Issuer,
             IssuedAt = now.UtcDateTime,
-            NotBefore = now.UtcDateTime,
             Expires = expiresAt.UtcDateTime,
             Subject = new ClaimsIdentity([new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString())]),
             SigningCredentials = new SigningCredentials(_key, SecurityAlgorithms.HmacSha256)

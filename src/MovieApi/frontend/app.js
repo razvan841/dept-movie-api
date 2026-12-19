@@ -49,7 +49,7 @@ async function search() {
   if (!location.search) return;
 
   $('status').textContent = 'Searching...';
-  const slow = setTimeout(() => $('status').textContent = 'Searching... A common title with strict filters can take half a minute.', 3000);
+  const slow = setTimeout(() => $('status').textContent = 'Searching... This can take half a minute the first time.', 3000);
   try {
     showResults(await api(`/api/movies/search?${params}`, { signal }), Number(form.elements.limit.value));
   } catch (error) {

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
@@ -73,6 +74,19 @@ public class TmdbClient(HttpClient http, HybridCache cache)
     // Returns null when the movie does not exist.
     public Task<TmdbDetails?> GetDetailsAsync(int id, CancellationToken cancellation) =>
         GetAsync<TmdbDetails>($"movie/{id}", new() { ["append_to_response"] = "credits" }, cancellation);
+
+    // Leaves out movies that do not exist.
+    public async Task<IReadOnlyCollection<TmdbDetails>> GetDetailsAsync(IEnumerable<int> ids, CancellationToken cancellation)
+    {
+        var movies = new ConcurrentBag<TmdbDetails>();
+        var options = new ParallelOptions { MaxDegreeOfParallelism = ParallelRequests, CancellationToken = cancellation };
+        await Parallel.ForEachAsync(ids, options, async (id, token) =>
+        {
+            if (await GetDetailsAsync(id, token) is { } movie)
+                movies.Add(movie);
+        });
+        return movies;
+    }
 
     // Loads pages until enough movies pass the filter, or until there are no more pages.
     private async Task<TmdbMatches> GetMoviesAsync(

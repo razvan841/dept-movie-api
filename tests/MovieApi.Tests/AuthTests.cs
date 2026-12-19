@@ -34,6 +34,18 @@ public class AuthTests(ApiFixture fixture)
         Assert.Equal(name, me!.UserName);
     }
 
+    // Docker's clock sometimes jumps back, which makes a start time of "now" lie in the future.
+    [Fact]
+    public async Task A_token_has_an_end_but_no_start_time()
+    {
+        var token = await (await Register(NewName())).Content.ReadFromJsonAsync<Token>();
+
+        var content = new JsonWebToken(token!.AccessToken);
+
+        Assert.False(content.TryGetPayloadValue<long>("nbf", out _));
+        Assert.InRange(content.ValidTo, DateTime.UtcNow.AddMinutes(59), DateTime.UtcNow.AddMinutes(60));
+    }
+
     [Fact]
     public async Task Demo_account_from_the_readme_can_log_in()
     {

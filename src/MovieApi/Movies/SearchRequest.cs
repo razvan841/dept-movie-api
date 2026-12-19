@@ -12,7 +12,8 @@ public record SearchRequest(
     int[]? Genre,
     [Range(0.0, 10.0, ErrorMessage = "Min. rating must be between {1} and {2}.")] double? MinRating,
     [Range(0, int.MaxValue, ErrorMessage = "Min. reviews cannot be negative.")] int? MinVotes,
-    [AllowedValues(null, "rating", "votes", "newest", "oldest", ErrorMessage = "Sort must be rating, votes, newest or oldest.")] string? Sort,
+    [AllowedValues(null, "recommended", "rating", "votes", "newest", "oldest", ErrorMessage = "Sort must be recommended, rating, votes, newest or oldest.")]
+    string? Sort,
     bool IncludeAdult = false,
     [Range(1, SearchRequest.MaxLimit, ErrorMessage = "You can show between {1} and {2} movies.")] int Limit = 100,
     [Range(1, SearchRequest.MaxLimit / SearchRequest.PageSize, ErrorMessage = "Page must be between {1} and {2}.")] int Page = 1)

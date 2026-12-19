@@ -1,3 +1,5 @@
+using MovieApi.Recommendations;
+
 namespace MovieApi.Movies;
 
 public record Filmography(string Person, IReadOnlyList<TmdbMovie> Movies)
@@ -5,12 +7,12 @@ public record Filmography(string Person, IReadOnlyList<TmdbMovie> Movies)
     public bool Includes(TmdbMovie movie) => Movies.Any(other => other.Id == movie.Id);
 }
 
-public class MovieSearch(TmdbClient tmdb)
+public class MovieSearch(TmdbClient tmdb, Recommender recommender)
 {
     private const int NamesakesToCompare = 5;
 
     public async Task<TmdbMatches> FindMoviesAsync(
-        SearchRequest request, Filmography? actor, Filmography? director, CancellationToken cancellation)
+        SearchRequest request, Filmography? actor, Filmography? director, Guid userId, CancellationToken cancellation)
     {
         var matches = await LoadMoviesAsync(request, actor, director, cancellation);
         var movies = matches.Movies;
@@ -19,6 +21,7 @@ public class MovieSearch(TmdbClient tmdb)
             // Movies without a release date come last, whether the newest or the oldest go first.
             Movies = request.Sort switch
             {
+                "recommended" => await recommender.SortAsync(userId, movies, cancellation),
                 "rating" => [.. movies.OrderByDescending(movie => movie.VoteAverage).ThenByDescending(movie => movie.VoteCount)],
                 "votes" => [.. movies.OrderByDescending(movie => movie.VoteCount)],
                 "newest" => [.. movies.OrderByDescending(movie => TmdbFormat.Date(movie.ReleaseDate))],

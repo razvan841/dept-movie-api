@@ -160,7 +160,7 @@ public class ReliabilityTests
     [InlineData("minVotes=-1", "MinVotes", "Min. reviews cannot be negative.")]
     [InlineData("limit=501", "Limit", "You can show between 1 and 500 movies.")]
     [InlineData("page=0", "Page", "Page must be between 1 and 25.")]
-    [InlineData("sort=title", "Sort", "Sort must be rating, votes, newest or oldest.")]
+    [InlineData("sort=title", "Sort", "Sort must be recommended, rating, votes, newest or oldest.")]
     public async Task Wrong_search_input_is_explained(string query, string field, string message)
     {
         var response = await Get("title=x&" + query);

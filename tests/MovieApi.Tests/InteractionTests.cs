@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
-using MovieApi.Auth;
 using MovieApi.Interactions;
 using MovieApi.Movies;
 
@@ -18,7 +17,7 @@ public class InteractionTests(ApiFixture fixture) : IAsyncLifetime
     {
         fixture.Api.ResetTmdb();
         fixture.Api.Tmdb.RespondWithDetails(MissingMovie);
-        _client = await NewUser();
+        _client = await fixture.Api.CreateRegisteredClientAsync();
     }
 
     public Task DisposeAsync() => Task.CompletedTask;
@@ -95,7 +94,7 @@ public class InteractionTests(ApiFixture fixture) : IAsyncLifetime
     public async Task Users_only_see_and_change_their_own_interactions()
     {
         await Add(1, "like");
-        var other = await NewUser();
+        var other = await fixture.Api.CreateRegisteredClientAsync();
 
         Assert.Empty((await other.GetFromJsonAsync<MovieDetails>("/api/movies/1"))!.Interactions);
         Assert.Empty((await other.GetFromJsonAsync<MovieListResponse>("/api/me/movies/like"))!.Results);
@@ -185,22 +184,12 @@ public class InteractionTests(ApiFixture fixture) : IAsyncLifetime
     {
         await using var api = fixture.CreateApi(("RateLimits:MoviesPerMinute", "1"));
         api.Tmdb.RespondWithDetails(MissingMovie);
-        var client = await NewUser(api);
+        var client = await api.CreateRegisteredClientAsync();
 
         Assert.Equal(HttpStatusCode.OK, (await client.PutAsync("/api/movies/1/like", null)).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PutAsync("/api/movies/1/like", null)).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.DeleteAsync("/api/movies/1/like")).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.GetAsync("/api/me/movies/like")).StatusCode);
-    }
-
-    private async Task<HttpClient> NewUser(ApiFactory? api = null)
-    {
-        var client = (api ?? fixture.Api).CreateClient();
-        var response = await client.PostAsJsonAsync(
-            "/api/auth/register", new { userName = $"user-{Guid.NewGuid():N}"[..20], password = "a-good-password" });
-        var token = await response.Content.ReadFromJsonAsync<TokenResponse>();
-        client.DefaultRequestHeaders.Authorization = new("Bearer", token!.AccessToken);
-        return client;
     }
 
     private async Task<string[]> Add(int movie, string type) => await Read(await _client.PutAsync($"/api/movies/{movie}/{type}", null));
