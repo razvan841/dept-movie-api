@@ -2,15 +2,13 @@ using MovieApi.Recommendations;
 
 namespace MovieApi.Movies;
 
-public record Filmography(string Person, IReadOnlyList<TmdbMovie> Movies)
+public record Filmography(int Id, string Person, IReadOnlyList<TmdbMovie> Movies)
 {
     public bool Includes(TmdbMovie movie) => Movies.Any(other => other.Id == movie.Id);
 }
 
 public class MovieSearch(TmdbClient tmdb, Recommender recommender)
 {
-    private const int NamesakesToCompare = 5;
-
     public async Task<TmdbMatches> FindMoviesAsync(
         SearchRequest request, Filmography? actor, Filmography? director, Guid userId, CancellationToken cancellation)
     {
@@ -55,28 +53,28 @@ public class MovieSearch(TmdbClient tmdb, Recommender recommender)
             request.Accepts(movie) && actor?.Includes(movie) != false && director?.Includes(movie) != false;
     }
 
-    // Several people can have the same name. This picks the one whose movies in this role have the most votes,
-    // so "Steve McQueen" finds the actor when looking for an actor, and the director when looking for a director.
-    public async Task<Filmography?> FindPersonAsync(
-        string? name, bool asDirector, bool includeAdult, CancellationToken cancellation)
+    // Everyone with this name who has movies in this role, with the most likely person first: the one whose movies have the
+    // most votes. So "Steve McQueen" is the actor when looking for an actor, and the director when looking for a director.
+    public async Task<IReadOnlyList<Filmography>> FindPeopleAsync(
+        string? name, int? id, bool asDirector, bool includeAdult, CancellationToken cancellation)
     {
-        if (string.IsNullOrWhiteSpace(name))
-            return null;
+        name = name?.Trim() ?? "";
+        int[] ids = id is not null ? [id.Value]
+            : name == "" ? []
+            : [.. (await tmdb.FindPeopleAsync(name, includeAdult, cancellation)).Select(person => person.Id)];
+        var people = await Task.WhenAll(ids.Select(person => tmdb.GetPersonAsync(person, cancellation)));
 
-        name = name.Trim();
-        var people = await tmdb.FindPeopleAsync(name, includeAdult, cancellation);
-        var candidates = await Task.WhenAll(people.Take(NamesakesToCompare).Select(async person =>
-        {
-            var credits = await tmdb.GetPersonCreditsAsync(person.Id, cancellation);
-            var movies = asDirector ? credits.Crew.Where(movie => movie.Job == "Director") : credits.Cast;
-            return new Filmography(person.Name, [.. movies.DistinctBy(movie => movie.Id)]);
-        }));
-
-        return candidates
-            .Where(candidate => candidate.Movies.Count > 0)
+        return [.. people
+            .OfType<TmdbPersonDetails>()
+            .Select(person => new Filmography(person.Id, person.Name,
+            [
+                .. (asDirector ? person.MovieCredits.Crew.Where(movie => movie.Job == "Director") : person.MovieCredits.Cast)
+                    .Where(movie => includeAdult || !movie.Adult)
+                    .DistinctBy(movie => movie.Id)
+            ]))
+            .Where(person => person.Movies.Count > 0)
             // A full name wins from a more famous person with a similar one: Michael Jordan and Michael B. Jordan.
-            .OrderByDescending(candidate => name.Contains(' ') && candidate.Person.Equals(name, StringComparison.OrdinalIgnoreCase))
-            .ThenByDescending(candidate => candidate.Movies.Sum(movie => movie.VoteCount))
-            .FirstOrDefault();
+            .OrderByDescending(person => name.Contains(' ') && person.Person.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(person => person.Movies.Sum(movie => movie.VoteCount))];
     }
 }

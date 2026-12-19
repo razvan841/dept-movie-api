@@ -1,7 +1,7 @@
-function people(label, role, names) {
-  const links = names.flatMap((name, index) => {
+function people(label, role, people) {
+  const links = people.flatMap(({ id, name }, index) => {
     const link = element('a', 'text-sky-700 underline', name);
-    link.href = `/?${new URLSearchParams({ [role]: name })}`;
+    link.href = `/?${new URLSearchParams({ [role]: name, [`${role}Id`]: id })}`;
     return index ? [', ', link] : [link];
   });
   return element('p', '', `${label} `, ...links);

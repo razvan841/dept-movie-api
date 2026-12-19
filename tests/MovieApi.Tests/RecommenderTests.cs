@@ -97,6 +97,20 @@ public class RecommenderTests(ApiFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Reviews_always_keep_some_influence()
+    {
+        // With 60 favorites, taste would count for 92% and put the badly reviewed movie first. It stops at 80%.
+        FakeMovie[] favorites = [.. Enumerable.Range(10, 60).Select(id => new FakeMovie(id, "Batman", Genre: Horror, Listed: false))];
+        _tmdb.RespondWithLibrary(
+            [new(1, "Superman", Genre: Horror, Rating: 9.9, Votes: 50000), new(2, "Batman", Genre: Horror, Rating: 1, Votes: 50000), .. favorites]);
+
+        foreach (var favorite in favorites)
+            await Add(favorite.Id, "favorite");
+
+        Assert.Equal([1, 2], await Recommended());
+    }
+
+    [Fact]
     public async Task Recommendations_are_personal()
     {
         _tmdb.RespondWithLibrary(new(1, Genre: Comedy), new(2, Genre: Horror), new(9, Genre: Horror, Listed: false));

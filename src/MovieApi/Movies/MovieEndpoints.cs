@@ -5,8 +5,17 @@ using MovieApi.Interactions;
 
 namespace MovieApi.Movies;
 
+// People is only filled in when the user has to pick one of them first. There are no results then.
 public record SearchResponse(
-    MovieSummary[] Results, int Page, int TotalPages, int TotalResults, int? TotalMatches, string? Actor, string? Director);
+    MovieSummary[] Results, int Page, int TotalPages, int TotalResults, int? TotalMatches, string? Actor, string? Director,
+    PersonChoice[] People);
+
+public record PersonChoice(int Id, string Name, int MovieCount, string[] KnownFor)
+{
+    public static PersonChoice From(Filmography person) => new(
+        person.Id, person.Person, person.Movies.Count,
+        [.. person.Movies.OrderByDescending(movie => movie.VoteCount).Take(3).Select(movie => movie.Title)]);
+}
 
 public static class MovieEndpoints
 {
@@ -28,13 +37,17 @@ public static class MovieEndpoints
             return Invalid(nameof(request.YearTo), "The last year cannot be before the first year.");
 
         var people = await Task.WhenAll(
-            search.FindPersonAsync(request.Actor, asDirector: false, request.IncludeAdult, cancellation),
-            search.FindPersonAsync(request.Director, asDirector: true, request.IncludeAdult, cancellation));
-        var (actor, director) = (people[0], people[1]);
-        if (actor is null && !string.IsNullOrWhiteSpace(request.Actor))
-            return Invalid(nameof(request.Actor), $"No actor named \"{request.Actor}\" was found.");
-        if (director is null && !string.IsNullOrWhiteSpace(request.Director))
-            return Invalid(nameof(request.Director), $"No director named \"{request.Director}\" was found.");
+            search.FindPeopleAsync(request.Actor, request.ActorId, asDirector: false, request.IncludeAdult, cancellation),
+            search.FindPeopleAsync(request.Director, request.DirectorId, asDirector: true, request.IncludeAdult, cancellation));
+        var (actor, director) = (people[0].FirstOrDefault(), people[1].FirstOrDefault());
+        if (actor is null && request.HasActor)
+            return Invalid(nameof(request.Actor), $"No actor named \"{request.Actor ?? request.ActorId.ToString()}\" was found.");
+        if (director is null && request.HasDirector)
+            return Invalid(nameof(request.Director), $"No director named \"{request.Director ?? request.DirectorId.ToString()}\" was found.");
+
+        PersonChoice[] choices = [.. people[0].Concat(people[1]).Select(PersonChoice.From)];
+        if (request.IsOnlyAName && choices.Length > 1)
+            return TypedResults.Ok(new SearchResponse([], Page: 1, TotalPages: 0, TotalResults: 0, TotalMatches: null, null, null, choices));
 
         var (movies, total) = await search.FindMoviesAsync(request, actor, director, user.Id(), cancellation);
         return TypedResults.Ok(new SearchResponse(
@@ -44,7 +57,8 @@ public static class MovieEndpoints
             TotalResults: movies.Count,
             TotalMatches: total,
             actor?.Person,
-            director?.Person));
+            director?.Person,
+            People: []));
     }
 
     private static async Task<Results<Ok<MovieDetails>, ProblemHttpResult>> Details(

@@ -35,7 +35,7 @@ async function search() {
   for (const field of form.elements) {
     const values = params.getAll(field.name);
     if (field.type === 'checkbox') field.checked = values.includes(field.value);
-    else if (values.length) field.value = values[0];
+    else if (values.length || field.type === 'hidden') field.value = values[0] ?? '';
   }
   showGenreNames();
 
@@ -72,7 +72,25 @@ function goToPage(page) {
   go(params);
 }
 
-function showResults({ results, page, totalPages, totalResults, totalMatches, actor, director }, limit) {
+// Several people have the name. Picking one repeats the search with their ID.
+function showPeople(people) {
+  const role = form.elements.actor.value ? 'actor' : 'director';
+  $('status').textContent = `Which ${role} do you mean? Pick one, or type more of the name.`;
+  $('results').replaceChildren(...people.map(({ id, name, movieCount, knownFor }) => {
+    const params = new URLSearchParams(location.search);
+    params.set(role, name);
+    params.set(`${role}Id`, id);
+    const card = element('a', 'block rounded-lg border border-slate-200 bg-white p-3 hover:border-sky-700',
+      element('h2', 'font-semibold', name),
+      element('p', 'text-sm text-slate-600', `Known for ${knownFor.join(', ')} · ${movieCount} ${movieCount === 1 ? 'movie' : 'movies'}`));
+    card.href = `/?${params}`;
+    return element('li', '', card);
+  }));
+}
+
+function showResults({ results, page, totalPages, totalResults, totalMatches, actor, director, people }, limit) {
+  if (people.length) return showPeople(people);
+
   const count = totalResults === 0 ? 'No movies found' : totalResults === 1 ? '1 movie' : `${totalResults} movies`;
   $('status').textContent = [
     actor && `Actor: ${actor}.`,
@@ -132,6 +150,10 @@ $('reset-filters').addEventListener('click', () => {
   if (location.search) history.pushState(null, '', '/');
   search();
 });
+
+// Another name is another person, so the ID of the previous one no longer fits.
+for (const role of ['actor', 'director'])
+  form.elements[role].addEventListener('input', () => form.elements[`${role}Id`].value = '');
 
 $('genres').addEventListener('change', showGenreNames);
 

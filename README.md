@@ -57,6 +57,7 @@ needs at least one parameter other than `includeAdult`, `sort`, `limit` and `pag
 | Parameter | Meaning |
 |---|---|
 | `title`, `actor`, `director` | Text to look for, at most 100 characters each |
+| `actorId`, `directorId` | The TMDB ID of one person, for names that several people have. Used instead of `actor` or `director` |
 | `yearFrom`, `yearTo` | Release years, from 1930 to the current year. Use the same value twice for a single year |
 | `genre` | Genre ID, from `/api/genres`. Repeat it to find movies that have all of those genres: `genre=27&genre=35` |
 | `minRating` | Minimum rating, from 0 to 10 |
@@ -70,6 +71,10 @@ In the response, `totalResults` counts the movies you can page through, and `tot
 the limit. With a title and other filters, the app stops looking once it has enough movies. The number of matches is then
 unknown, and `totalMatches` is `null`.
 `actor` and `director` contain the full names of the people that were found.
+
+When a search contains only an actor or only a director, and several people fit that name, there are no results yet. The
+response then lists those `people`, with their ID, name, number of movies and three best-known movies. Search again with the
+ID of the person you mean.
 
 ### Errors
 
@@ -99,7 +104,7 @@ The app uses these endpoints of `https://api.themoviedb.org/3`:
 | `GET /search/movie` | Every search with a title. It also matches original, translated and alternative titles, but it can only filter by a single year and adult content. Our backend applies all other filters to the movies it returns. |
 | `GET /discover/movie` | Searches with only filters, so without a title, actor or director. TMDB applies the filters itself, and returns the most popular movies first. It has no text search. |
 | `GET /search/person` | Finds the people behind the name of an actor or director. |
-| `GET /person/{id}/movie_credits` | Returns every movie a person worked on, and what they did. Our backend applies the filters. Together with a title, it tells which of the movies that were found are theirs. |
+| `GET /person/{id}` | Returns one person. The app adds `movie_credits` with `append_to_response`: every movie they worked on, and what they did. Our backend applies the filters. Together with a title, it tells which of the movies that were found are theirs. |
 | `GET /movie/{id}` | Returns everything about one movie, for the movie page, your own lists, and the movies that recommendations are based on. Extras such as the cast are separate endpoints, but `append_to_response` adds up to 20 of them to the same request. The app adds `credits`, for the directors and cast. |
 
 Discover can search by person too, but it cannot tell a director from the rest of the crew. For Steven Spielberg it
@@ -340,11 +345,11 @@ There are five more: `recommendations` and `similar` (movies, with the same fiel
 "Recommended for you" sorts the search results. Every movie gets one score:
 
 ```
-score = w × taste + (1 - w) × reviews        w = feedback / (feedback + 5)
+score = w × taste + (1 - w) × reviews        w = feedback / (feedback + 5), at most 0.8
 ```
 
 `feedback` is the number of movies a user liked, disliked, saved or favorited. Without feedback only the reviews count,
-with 5 movies both parts count equally, and with 20 movies taste counts for 80%.
+with 5 movies both parts count equally, and from 20 movies on taste counts for 80%. The reviews always keep the other 20%.
 
 **Taste** is content-based: it compares what movies are about. The plot and title count for 60%, and the genres for 40%.
 
@@ -431,7 +436,8 @@ The project is built in phases. Each phase ends with a working and tested app.
 | Sorting reorders the movies that are shown | It works the same for every kind of search. Letting TMDB sort by rating would put movies with a single 10/10 review on top. |
 | At most 500 movies per search | Without a title and filters together, that takes 25 or a few more TMDB requests. They are sent 10 at a time, because TMDB allows about 40 per second. |
 | Extra pages make up for repeated movies | TMDB returns some movies on two pages: the first 100 most popular movies with 500 reviews held only 94 different ones. Repeats are dropped, and more pages are loaded until the limit is reached. |
-| People with the same name are told apart by votes | The person whose movies in that role have the most votes wins, unless someone else has exactly the name you typed. The page shows who was found. |
+| You pick the person when only a name is not enough | "Hanks" fits 15 actors, and several actors are called Michael Jordan. The page shows what each of them is known for, with the most likely one first. TMDB returns 20 people at a time, so typing more of the name finds the others. |
+| With other filters, the app picks the person | The person whose movies in that role have the most votes wins, unless someone else has exactly the name you typed. The page shows who was found. |
 | The page address contains the search | The back button, a reload and a shared link all show the same results. |
 | The genre list is in the code | TMDB's 19 genres rarely change, and this saves a request. |
 | The API serves the web page, from `src/MovieApi/frontend` | One address for both means no CORS setup. |

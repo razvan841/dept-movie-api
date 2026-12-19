@@ -7,6 +7,9 @@ public record SearchRequest(
     [StringLength(100, ErrorMessage = "Title can be at most {1} characters long.")] string? Title,
     [StringLength(100, ErrorMessage = "Actor can be at most {1} characters long.")] string? Actor,
     [StringLength(100, ErrorMessage = "Director can be at most {1} characters long.")] string? Director,
+    // Used instead of the name, because several people can have the same one.
+    int? ActorId,
+    int? DirectorId,
     [MovieYear(ErrorMessage = "Year from must be between {1} and {2}.")] int? YearFrom,
     [MovieYear(ErrorMessage = "Year to must be between {1} and {2}.")] int? YearTo,
     int[]? Genre,
@@ -21,11 +24,20 @@ public record SearchRequest(
     public const int MaxLimit = 500;
     public const int PageSize = 20;
 
+    public bool HasActor => ActorId is not null || !string.IsNullOrWhiteSpace(Actor);
+
+    public bool HasDirector => DirectorId is not null || !string.IsNullOrWhiteSpace(Director);
+
+    // Nothing else tells which person is meant when several have the name.
+    public bool IsOnlyAName =>
+        ActorId is null && DirectorId is null && HasActor != HasDirector && string.IsNullOrWhiteSpace(Title)
+        && YearFrom is null && YearTo is null && Genre is not { Length: > 0 } && MinRating is null && MinVotes is null;
+
     public bool IsEmpty => string.IsNullOrWhiteSpace(Title) && YearFrom is null && !HasOtherFilters;
 
     // TMDB's title search can filter on a single year, but not on any of these.
     public bool HasOtherFilters =>
-        !string.IsNullOrWhiteSpace(Actor) || !string.IsNullOrWhiteSpace(Director) || YearFrom != YearTo
+        HasActor || HasDirector || YearFrom != YearTo
         || Genre is { Length: > 0 } || MinRating is not null || MinVotes is not null;
 
     public bool Accepts(TmdbMovie movie)

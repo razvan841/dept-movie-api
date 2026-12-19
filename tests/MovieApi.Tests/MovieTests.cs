@@ -335,7 +335,7 @@ public class MovieTests
             new FakePerson(1, "Steve McQueen", Cast: [Movie(1, votes: 3000)], Crew: []),
             new FakePerson(2, "Steve McQueen", Cast: [Movie(2, votes: 5)], Crew: [Movie(3, job: "Director", votes: 9000)]));
 
-        Assert.Equal([1], Ids(await Search("actor=steve%20mcqueen")));
+        Assert.Equal([1], Ids(await Search("actor=steve%20mcqueen&minVotes=0")));
         Assert.Equal([3], Ids(await Search("director=steve%20mcqueen")));
     }
 
@@ -346,14 +346,81 @@ public class MovieTests
             new FakePerson(1, "Jordan Peele Smith", Cast: [Movie(1, votes: 9000)], Crew: []),
             new FakePerson(2, "Jordan Peele", Cast: [Movie(2, votes: 5)], Crew: []));
 
-        Assert.Equal([2], Ids(await Search("actor=jordan%20peele")));
-        Assert.Equal([1], Ids(await Search("actor=jordan")));
+        Assert.Equal([2], Ids(await Search("actor=jordan%20peele&minVotes=0")));
+        Assert.Equal([1], Ids(await Search("actor=jordan&minVotes=0")));
+    }
+
+    private static readonly FakePerson[] Hanks =
+    [
+        new(1, "Colin Hanks", Cast: [Movie(1, votes: 50)], Crew: []),
+        new(2, "Tom Hanks", Cast: [
+            Movie(2, votes: 10), Movie(3, votes: 400), Movie(4, votes: 300), Movie(5, votes: 200), Movie(6, votes: 999, adult: true)
+        ], Crew: [Movie(7, job: "Director")]),
+        new(3, "Jim Hanks", Cast: [], Crew: [Movie(8, job: "Director"), Movie(9, job: "Writer")]),
+        new(4, "Not In Movies Hanks", Cast: [], Crew: [])
+    ];
+
+    [Theory]
+    [InlineData("actor=hanks", new[] { 2, 1 })]
+    [InlineData("director=hanks", new[] { 2, 3 })]
+    [InlineData("actor=hanks&sort=rating&limit=5&title=%20", new[] { 2, 1 })]
+    public async Task Only_a_name_that_fits_several_people_asks_who_is_meant(string query, int[] expected)
+    {
+        _tmdb.RespondWithPeople(Hanks);
+
+        var response = await Search(query);
+
+        Assert.Equal(expected, response.People.Select(person => person.Id));
+        Assert.Empty(response.Results);
+        Assert.Equal((null, null), (response.Actor, response.Director));
+    }
+
+    [Fact]
+    public async Task The_people_to_pick_from_come_with_their_best_known_movies()
+    {
+        _tmdb.RespondWithPeople(Hanks);
+
+        var tom = (await Search("actor=hanks")).People[0];
+
+        Assert.Equal(("Tom Hanks", 4), (tom.Name, tom.MovieCount));
+        Assert.Equal(["Movie 3", "Movie 4", "Movie 5"], tom.KnownFor);
+    }
+
+    [Theory]
+    [InlineData("actor=hanks&minVotes=0")]
+    [InlineData("actor=hanks&yearTo=2020")]
+    [InlineData("actor=hanks&title=x")]
+    [InlineData("actor=hanks&director=hanks")]
+    [InlineData("actor=tom%20hanks")]
+    [InlineData("actorId=2")]
+    public async Task Nobody_is_asked_when_there_is_more_than_a_name_or_only_one_person(string query)
+    {
+        _tmdb.RespondWithPeople(byTitle: [Movie(3)], Hanks);
+
+        var response = await Search(query);
+
+        Assert.Empty(response.People);
+        Assert.Equal("Tom Hanks", response.Actor);
+    }
+
+    [Theory]
+    [InlineData("actorId=1", new[] { 1 })]
+    [InlineData("actor=hanks&actorId=1", new[] { 1 })]
+    [InlineData("actor=hanks&actorId=1&minVotes=51", new int[0])]
+    [InlineData("director=hanks&directorId=3", new[] { 8 })]
+    public async Task A_picked_person_is_found_by_their_id(string query, int[] expected)
+    {
+        _tmdb.RespondWithPeople(Hanks);
+
+        Assert.Equal(expected, Ids(await Search(query)));
     }
 
     [Theory]
     [InlineData("actor=nobody", "Actor", "No actor named \"nobody\" was found.")]
     [InlineData("director=nobody", "Director", "No director named \"nobody\" was found.")]
     [InlineData("director=only%20acts", "Director", "No director named \"only acts\" was found.")]
+    [InlineData("directorId=1", "Director", "No director named \"1\" was found.")]
+    [InlineData("actorId=99", "Actor", "No actor named \"99\" was found.")]
     public async Task An_unknown_person_gives_a_clear_message(string query, string field, string message)
     {
         _tmdb.RespondWithPeople(new FakePerson(1, "Only Acts", Cast: [Movie(1)], Crew: []));
@@ -412,8 +479,8 @@ public class MovieTests
               "release_date": "2010-07-15", "runtime": 148, "poster_path": "/p.jpg", "vote_average": 8.4, "vote_count": 39000,
               "genres": [{ "id": 28, "name": "Action" }, { "id": 878, "name": "Science Fiction" }],
               "credits": {
-                "cast": [{ "name": "Leonardo DiCaprio" }, { "name": "Elliot Page" }],
-                "crew": [{ "name": "Writer", "job": "Screenplay" }, { "name": "Christopher Nolan", "job": "Director" }]
+                "cast": [{ "id": 6193, "name": "Leonardo DiCaprio" }, { "id": 27578, "name": "Elliot Page" }],
+                "crew": [{ "id": 1, "name": "Writer", "job": "Screenplay" }, { "id": 525, "name": "Christopher Nolan", "job": "Director" }]
               }
             }
             """));
@@ -423,8 +490,8 @@ public class MovieTests
         Assert.Equal("https://api.themoviedb.org/3/movie/27205?append_to_response=credits", Assert.Single(_tmdb.Requests).RequestUri!.ToString());
         Assert.Equal(("Inception", 148, new DateOnly(2010, 7, 15)), (movie!.Title, movie.RuntimeMinutes, movie.ReleaseDate));
         Assert.Equal(["Action", "Science Fiction"], movie.Genres);
-        Assert.Equal(["Christopher Nolan"], movie.Directors);
-        Assert.Equal(["Leonardo DiCaprio", "Elliot Page"], movie.Cast);
+        Assert.Equal([new(525, "Christopher Nolan")], movie.Directors);
+        Assert.Equal([new(6193, "Leonardo DiCaprio"), new(27578, "Elliot Page")], movie.Cast);
     }
 
     [Theory]
@@ -436,7 +503,7 @@ public class MovieTests
     public async Task Details_show_ten_actors_and_the_one_you_searched_for(string query, string expected)
     {
         // A plays two roles, so they are in the list twice.
-        var cast = string.Join(',', "AABCDEFGHIJKLM".Select(name => $$"""{ "name": "{{name}}" }"""));
+        var cast = string.Join(',', "AABCDEFGHIJKLM".Select(name => $$"""{ "id": {{(int)name}}, "name": "{{name}}" }"""));
         _tmdb.Respond(_ => Json($$"""
             {
               "id": 1, "title": "Big cast", "vote_average": 0, "vote_count": 0, "genres": [],
@@ -446,7 +513,7 @@ public class MovieTests
 
         var movie = await _client.GetFromJsonAsync<MovieDetails>("/api/movies/1" + query);
 
-        Assert.Equal(expected, string.Concat(movie!.Cast));
+        Assert.Equal(expected, string.Concat(movie!.Cast.Select(person => person.Name)));
     }
 
     [Fact]

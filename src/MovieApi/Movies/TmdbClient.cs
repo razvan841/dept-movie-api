@@ -22,13 +22,15 @@ public record TmdbPerson(int Id, string Name);
 
 public record TmdbPersonCredits(TmdbMovie[] Cast, TmdbMovie[] Crew);
 
+public record TmdbPersonDetails(int Id, string Name, TmdbPersonCredits MovieCredits);
+
 public record TmdbDetails(
     int Id, string Title, string? Tagline, string? Overview, string? ReleaseDate, int? Runtime, string? PosterPath,
     Genre[] Genres, double VoteAverage, int VoteCount, TmdbMovieCredits Credits);
 
 public record TmdbMovieCredits(TmdbCredit[] Cast, TmdbCredit[] Crew);
 
-public record TmdbCredit(string Name, string? Job);
+public record TmdbCredit(int Id, string Name, string? Job);
 
 public class TmdbClient(HttpClient http, HybridCache cache)
 {
@@ -68,8 +70,9 @@ public class TmdbClient(HttpClient http, HybridCache cache)
             ["include_adult"] = Text(includeAdult)
         }, cancellation))!.Results;
 
-    public async Task<TmdbPersonCredits> GetPersonCreditsAsync(int personId, CancellationToken cancellation) =>
-        await GetAsync<TmdbPersonCredits>($"person/{personId}/movie_credits", [], cancellation) ?? new([], []);
+    // Returns null when the person does not exist.
+    public Task<TmdbPersonDetails?> GetPersonAsync(int id, CancellationToken cancellation) =>
+        GetAsync<TmdbPersonDetails>($"person/{id}", new() { ["append_to_response"] = "movie_credits" }, cancellation);
 
     // Returns null when the movie does not exist.
     public Task<TmdbDetails?> GetDetailsAsync(int id, CancellationToken cancellation) =>

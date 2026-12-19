@@ -43,8 +43,11 @@ public class FakeTmdb : HttpMessageHandler
             return Ok(new { page = 1, results = found.Select(person => new { id = person.Id, name = person.Name }), total_pages = 1, total_results = found.Count });
         }
 
-        var match = people.SingleOrDefault(person => url.AbsolutePath == $"/3/person/{person.Id}/movie_credits");
-        return match is null ? Unexpected(url) : Ok(new { id = match.Id, cast = match.Cast, crew = match.Crew });
+        var match = people.SingleOrDefault(person => url.AbsolutePath == $"/3/person/{person.Id}");
+        if (match is not null)
+            return Ok(new { id = match.Id, name = match.Name, movie_credits = new { cast = match.Cast, crew = match.Crew } });
+
+        return url.AbsolutePath.StartsWith("/3/person/") ? new HttpResponseMessage(HttpStatusCode.NotFound) : Unexpected(url);
     });
 
     // Knows the details of every movie, except the missing one.

@@ -17,7 +17,7 @@ public record MovieSummary(
 
 public record MovieDetails(
     int Id, string Title, string? Tagline, DateOnly? ReleaseDate, string? Overview, string[] Genres, int? RuntimeMinutes,
-    double Rating, int VoteCount, string[] Directors, string[] Cast, string? PosterUrl, string[] Interactions)
+    double Rating, int VoteCount, TmdbPerson[] Directors, TmdbPerson[] Cast, string? PosterUrl, string[] Interactions)
 {
     private const int CastSize = 10;
 
@@ -26,16 +26,20 @@ public record MovieDetails(
         [.. movie.Genres.Select(genre => genre.Name)],
         movie.Runtime is > 0 ? movie.Runtime : null,
         movie.VoteAverage, movie.VoteCount,
-        [.. movie.Credits.Crew.Where(person => person.Job == "Director").Select(person => person.Name)],
+        [.. movie.Credits.Crew.Where(person => person.Job == "Director").Select(person => new TmdbPerson(person.Id, person.Name))],
         MainCast(movie.Credits.Cast, actor),
         TmdbFormat.PosterUrl(movie.PosterPath),
         interactions);
 
     // The given actor is always included, even with a smaller role. Someone with two roles is only listed once.
-    private static string[] MainCast(TmdbCredit[] cast, string? actor)
+    private static TmdbPerson[] MainCast(TmdbCredit[] cast, string? actor)
     {
-        var names = cast.Select(person => person.Name).Distinct().ToList();
-        return [.. names.Take(CastSize), .. names.Skip(CastSize).Where(name => name.Equals(actor, StringComparison.OrdinalIgnoreCase))];
+        var people = cast.Select(person => new TmdbPerson(person.Id, person.Name)).Distinct().ToList();
+        return
+        [
+            .. people.Take(CastSize),
+            .. people.Skip(CastSize).Where(person => person.Name.Equals(actor, StringComparison.OrdinalIgnoreCase))
+        ];
     }
 }
 
