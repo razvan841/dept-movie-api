@@ -28,11 +28,6 @@ public record SearchRequest(
 
     public bool HasDirector => DirectorId is not null || !string.IsNullOrWhiteSpace(Director);
 
-    // Nothing else tells which person is meant when several have the name.
-    public bool IsOnlyAName =>
-        ActorId is null && DirectorId is null && HasActor != HasDirector && string.IsNullOrWhiteSpace(Title)
-        && YearFrom is null && YearTo is null && Genre is not { Length: > 0 } && MinRating is null && MinVotes is null;
-
     public bool IsEmpty => string.IsNullOrWhiteSpace(Title) && YearFrom is null && !HasOtherFilters;
 
     // TMDB's title search can filter on a single year, but not on any of these.

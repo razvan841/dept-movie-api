@@ -5,10 +5,10 @@ using MovieApi.Interactions;
 
 namespace MovieApi.Movies;
 
-// People is only filled in when the user has to pick one of them first. There are no results then.
+// The choices are only filled in when several people have the name, so the user has to pick one first. There are no results then.
 public record SearchResponse(
     MovieSummary[] Results, int Page, int TotalPages, int TotalResults, int? TotalMatches, string? Actor, string? Director,
-    PersonChoice[] People);
+    PersonChoice[] ActorChoices, PersonChoice[] DirectorChoices);
 
 public record PersonChoice(int Id, string Name, int MovieCount, string[] KnownFor)
 {
@@ -45,9 +45,10 @@ public static class MovieEndpoints
         if (director is null && request.HasDirector)
             return Invalid(nameof(request.Director), $"No director named \"{request.Director ?? request.DirectorId.ToString()}\" was found.");
 
-        PersonChoice[] choices = [.. people[0].Concat(people[1]).Select(PersonChoice.From)];
-        if (request.IsOnlyAName && choices.Length > 1)
-            return TypedResults.Ok(new SearchResponse([], Page: 1, TotalPages: 0, TotalResults: 0, TotalMatches: null, null, null, choices));
+        var (actorChoices, directorChoices) = (ChoicesFrom(people[0]), ChoicesFrom(people[1]));
+        if (actorChoices.Length > 0 || directorChoices.Length > 0)
+            return TypedResults.Ok(new SearchResponse(
+                [], Page: 1, TotalPages: 0, TotalResults: 0, TotalMatches: null, Actor: null, Director: null, actorChoices, directorChoices));
 
         var (movies, total) = await search.FindMoviesAsync(request, actor, director, user.Id(), cancellation);
         return TypedResults.Ok(new SearchResponse(
@@ -58,7 +59,11 @@ public static class MovieEndpoints
             TotalMatches: total,
             actor?.Person,
             director?.Person,
-            People: []));
+            ActorChoices: [],
+            DirectorChoices: []));
+
+        static PersonChoice[] ChoicesFrom(IReadOnlyList<Filmography> found) =>
+            found.Count > 1 ? [.. found.Select(PersonChoice.From)] : [];
     }
 
     private static async Task<Results<Ok<MovieDetails>, ProblemHttpResult>> Details(

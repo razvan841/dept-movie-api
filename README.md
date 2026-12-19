@@ -1,7 +1,5 @@
 # dept-movie-api
 
-A small website for searching movie information, built for the DEPT® backend case.
-
 **Stack:** ASP.NET Core (.NET 10), PostgreSQL, Redis, plain JavaScript with Tailwind.
 Movie data comes from [TMDB](https://www.themoviedb.org/).
 
@@ -9,13 +7,13 @@ Movie data comes from [TMDB](https://www.themoviedb.org/).
 
 ## Run it
 
-You need Docker.
+Docker is required
 
 1. Copy `.env.example` to `.env` and fill it in:
-   - `POSTGRES_PASSWORD`: anything you like, letters and digits only.
-   - `Jwt__SigningKey`: at least 32 characters. `openssl rand -base64 48` generates a good one.
+   - `POSTGRES_PASSWORD`
+   - `Jwt__SigningKey`: at least 32 characters. Use `openssl rand -base64 48` to generate a secure one.
    - `Tmdb__AccessToken`: the "API Read Access Token" from the API settings of a free [TMDB](https://www.themoviedb.org/) account.
-2. Run `docker compose up --build`. The first build also downloads the model that compares movies (23 MB).
+2. Run `docker compose up --build`. The first build also downloads the model that encodes text (23 MB).
 3. Open http://localhost:8080 and log in with the demo account below, or register.
 
 The tables and a demo account are created on startup. On the very first start, the log shows one failed
@@ -54,33 +52,16 @@ All search parameters can be combined, for example
 `/api/movies/search?director=spielberg&yearFrom=1990&yearTo=1999&minRating=7`. None is required by itself, but a search
 needs at least one parameter other than `includeAdult`, `sort`, `limit` and `page`.
 
-| Parameter | Meaning |
-|---|---|
-| `title`, `actor`, `director` | Text to look for, at most 100 characters each |
-| `actorId`, `directorId` | The TMDB ID of one person, for names that several people have. Used instead of `actor` or `director` |
-| `yearFrom`, `yearTo` | Release years, from 1930 to the current year. Use the same value twice for a single year |
-| `genre` | Genre ID, from `/api/genres`. Repeat it to find movies that have all of those genres: `genre=27&genre=35` |
-| `minRating` | Minimum rating, from 0 to 10 |
-| `minVotes` | Minimum number of reviews. TMDB calls them votes |
-| `includeAdult` | `true` to include adult movies. They are left out by default |
-| `sort` | `recommended` for [your taste](#recommendations), `rating` or `votes` (number of reviews), highest first, or `newest` or `oldest` by release date. It reorders the movies that are shown |
-| `limit` | How many movies to show, from 1 to 500. The default is 100 |
-| `page` | Page number, from 1 to 25 |
 
-In the response, `totalResults` counts the movies you can page through, and `totalMatches` is how many there are without
-the limit. With a title and other filters, the app stops looking once it has enough movies. The number of matches is then
-unknown, and `totalMatches` is `null`.
-`actor` and `director` contain the full names of the people that were found.
 
-When a search contains only an actor or only a director, and several people fit that name, there are no results yet. The
-response then lists those `people`, with their ID, name, number of movies and three best-known movies. Search again with the
-ID of the person you mean.
+When several people fit the name of the actor or director, there are no results yet. Instead, `actorChoices` and
+`directorChoices` list those people, with their ID, name, number of movies and three best-known movies. Search again with
+the ID of the person you mean, as `actorId` or `directorId`.
 
 ### Errors
 
 Every error is JSON in the same format, [ProblemDetails](https://www.rfc-editor.org/rfc/rfc9457). The text is in `detail`,
-or in `errors` when specific fields are wrong. It is written for users, and the page shows it as it is.
-Technical details only go to the log.
+or in `errors` when specific fields are wrong. 
 
 | Status | When |
 |---|---|
@@ -95,16 +76,14 @@ Technical details only go to the log.
 
 ## TMDB
 
-This website uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.
-
 The app uses these endpoints of `https://api.themoviedb.org/3`:
 
 | TMDB endpoint | Used for |
 |---|---|
-| `GET /search/movie` | Every search with a title. It also matches original, translated and alternative titles, but it can only filter by a single year and adult content. Our backend applies all other filters to the movies it returns. |
+| `GET /search/movie` | Every search with a title. It also matches original, translated and alternative titles, but it can only filter by a single year and adult content. The backend applies all other filters to the movies it returns. |
 | `GET /discover/movie` | Searches with only filters, so without a title, actor or director. TMDB applies the filters itself, and returns the most popular movies first. It has no text search. |
 | `GET /search/person` | Finds the people behind the name of an actor or director. |
-| `GET /person/{id}` | Returns one person. The app adds `movie_credits` with `append_to_response`: every movie they worked on, and what they did. Our backend applies the filters. Together with a title, it tells which of the movies that were found are theirs. |
+| `GET /person/{id}` | Returns one person. The app adds `movie_credits` with `append_to_response`: every movie they worked on, and what they did. The backend applies the filters. Together with a title, it tells which of the movies that were found are theirs. |
 | `GET /movie/{id}` | Returns everything about one movie, for the movie page, your own lists, and the movies that recommendations are based on. Extras such as the cast are separate endpoints, but `append_to_response` adds up to 20 of them to the same request. The app adds `credits`, for the directors and cast. |
 
 Discover can search by person too, but it cannot tell a director from the rest of the crew. For Steven Spielberg it
@@ -355,9 +334,7 @@ with 5 movies both parts count equally, and from 20 movies on taste counts for 8
 
 The plot and title go through a sentence encoder as one text. The encoder is
 [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2), a small model from the BERT family with an
-Apache 2.0 license. It turns a text into 384 numbers that describe its meaning. "A crew of astronauts travels through space"
-and "A spaceship flies to a distant planet" share no important word, but their similarity is 0.44. With "A cook opens a
-restaurant", the first one only gets 0.01.
+Apache 2.0 license.
 
 Each of TMDB's 19 genres adds one more number: whether the movie has that genre or not.
 
@@ -372,29 +349,7 @@ reviews = (number of reviews × rating + 100 × 6) / (number of reviews + 100) /
 
 A movie with a 10 from 2 reviews counts as a 6.1, while an 8 from 5,000 reviews stays an 8.
 
-A small check shows how well this works. It uses 559 popular movies and ten invented tastes, each with feedback on 3 to 7
-movies. Four tastes follow a genre, such as horror. Six follow a theme, such as time travel or boxing. For each taste, 8 other
-movies should end up high in the list. This is their average place, where 0% is the top and 50% is halfway:
 
-| Sorted by | Genre tastes | Theme tastes |
-|---|---|---|
-| Reviews only | 56% | 53% |
-| The score above | 5% | 10% |
-
-The 60% and 40% were chosen with these same tastes, so expect somewhat less from a real user.
-
-## Implementation phases
-
-The project is built in phases. Each phase ends with a working and tested app.
-
-| Phase | What it adds | Status |
-|---|---|---|
-| 0. Setup | The API and test project, Docker Compose with PostgreSQL and Redis, and `/health` | Done |
-| 1. Users | Register and log in with bearer tokens, hashed passwords, and a limit on login attempts. Everything else needs a login | Done |
-| 2. Movies | Search by title, actor and director, with filters, sorting and pages. The web page, including a page for each movie | Done |
-| 3. Reliability | A Redis cache, time limits and retries for TMDB, a request limit per user, and clear error messages | Done |
-| 4. Interactions | Like, dislike, watchlist and favorites, stored in PostgreSQL. A page with your own lists | Done |
-| 5. Recommendations | Sort search results by how well they fit a user's taste and by their reviews. A sentence encoder compares the movies | Done |
 
 ## Decisions
 
@@ -436,8 +391,7 @@ The project is built in phases. Each phase ends with a working and tested app.
 | Sorting reorders the movies that are shown | It works the same for every kind of search. Letting TMDB sort by rating would put movies with a single 10/10 review on top. |
 | At most 500 movies per search | Without a title and filters together, that takes 25 or a few more TMDB requests. They are sent 10 at a time, because TMDB allows about 40 per second. |
 | Extra pages make up for repeated movies | TMDB returns some movies on two pages: the first 100 most popular movies with 500 reviews held only 94 different ones. Repeats are dropped, and more pages are loaded until the limit is reached. |
-| You pick the person when only a name is not enough | "Hanks" fits 15 actors, and several actors are called Michael Jordan. The page shows what each of them is known for, with the most likely one first. TMDB returns 20 people at a time, so typing more of the name finds the others. |
-| With other filters, the app picks the person | The person whose movies in that role have the most votes wins, unless someone else has exactly the name you typed. The page shows who was found. |
+| The page asks who you mean | "Hanks" fits 15 actors, and several actors are called Michael Jordan. The page shows what each of them is known for. Someone with exactly the name you typed comes first, then the person whose movies in that role have the most votes. With both an actor and a director, the page asks about the actor first. TMDB returns 20 people at a time, so typing more of the name finds the others. |
 | The page address contains the search | The back button, a reload and a shared link all show the same results. |
 | The genre list is in the code | TMDB's 19 genres rarely change, and this saves a request. |
 | The API serves the web page, from `src/MovieApi/frontend` | One address for both means no CORS setup. |

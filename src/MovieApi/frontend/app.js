@@ -72,9 +72,8 @@ function goToPage(page) {
   go(params);
 }
 
-// Several people have the name. Picking one repeats the search with their ID.
-function showPeople(people) {
-  const role = form.elements.actor.value ? 'actor' : 'director';
+// Several people have the name. Picking one repeats the search with their ID, which can then ask for the director as well.
+function showPeople(role, people) {
   $('status').textContent = `Which ${role} do you mean? Pick one, or type more of the name.`;
   $('results').replaceChildren(...people.map(({ id, name, movieCount, knownFor }) => {
     const params = new URLSearchParams(location.search);
@@ -88,8 +87,9 @@ function showPeople(people) {
   }));
 }
 
-function showResults({ results, page, totalPages, totalResults, totalMatches, actor, director, people }, limit) {
-  if (people.length) return showPeople(people);
+function showResults({ results, page, totalPages, totalResults, totalMatches, actor, director, actorChoices, directorChoices }, limit) {
+  if (actorChoices.length) return showPeople('actor', actorChoices);
+  if (directorChoices.length) return showPeople('director', directorChoices);
 
   const count = totalResults === 0 ? 'No movies found' : totalResults === 1 ? '1 movie' : `${totalResults} movies`;
   $('status').textContent = [
