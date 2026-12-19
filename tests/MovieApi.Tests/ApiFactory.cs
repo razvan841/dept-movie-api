@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using MovieApi.Movies;
 using Testcontainers.PostgreSql;
 
 namespace MovieApi.Tests;
@@ -8,6 +11,9 @@ namespace MovieApi.Tests;
 public class ApiFactory(string postgres, params (string Key, string Value)[] settings) : WebApplicationFactory<Program>
 {
     public const string SigningKey = "signing-key-used-only-by-the-tests-0123456789";
+    public const string TmdbToken = "tmdb-token-used-only-by-the-tests";
+
+    public FakeTmdb Tmdb { get; } = new();
 
     protected override void ConfigureWebHost(IWebHostBuilder host)
     {
@@ -17,7 +23,10 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
         // Nothing listens on port 1, so Redis is always unreachable here.
         host.UseSetting("ConnectionStrings:Redis", "127.0.0.1:1,abortConnect=false,connectTimeout=500,asyncTimeout=500,syncTimeout=500");
         host.UseSetting("Jwt:SigningKey", SigningKey);
+        host.UseSetting("Tmdb:AccessToken", TmdbToken);
         host.UseSetting("RateLimits:AuthPerMinute", "100000");
+        host.ConfigureTestServices(services =>
+            services.AddHttpClient<TmdbClient>().ConfigurePrimaryHttpMessageHandler(() => Tmdb));
         foreach (var (key, value) in settings)
         {
             host.UseSetting(key, value);

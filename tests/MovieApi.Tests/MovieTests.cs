@@ -1,0 +1,479 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.DependencyInjection;
+using MovieApi.Auth;
+using MovieApi.Data;
+using MovieApi.Movies;
+
+namespace MovieApi.Tests;
+
+[Collection("api")]
+public class MovieTests
+{
+    private const int Action = 28, Horror = 27;
+
+    private readonly FakeTmdb _tmdb;
+    private readonly HttpClient _client;
+
+    public MovieTests(ApiFixture fixture)
+    {
+        _tmdb = fixture.Api.Tmdb;
+        _tmdb.Reset();
+        _client = fixture.Api.CreateClient();
+        var token = fixture.Api.Services.GetRequiredService<TokenService>().Create(new User { Id = Guid.NewGuid(), UserName = "tester" });
+        _client.DefaultRequestHeaders.Authorization = new("Bearer", token.AccessToken);
+    }
+
+    [Theory]
+    [InlineData("/api/movies/search?title=batman")]
+    [InlineData("/api/movies/1")]
+    [InlineData("/api/genres")]
+    public async Task Movie_endpoints_need_a_login(string path)
+    {
+        _client.DefaultRequestHeaders.Authorization = null;
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync(path)).StatusCode);
+        Assert.Empty(_tmdb.Requests);
+    }
+
+    [Fact]
+    public async Task A_title_uses_tmdbs_text_search()
+    {
+        _tmdb.RespondWithMovies([]);
+
+        await Search("title=" + Uri.EscapeDataString("tom & jerry?page=9") + "&yearFrom=1992&yearTo=1992");
+
+        var request = Assert.Single(_tmdb.Requests);
+        Assert.Equal("https://api.themoviedb.org/3/search/movie", request.RequestUri!.GetLeftPart(UriPartial.Path));
+        Assert.Equal(
+            new() { ["query"] = "tom & jerry?page=9", ["primary_release_year"] = "1992", ["include_adult"] = "false", ["page"] = "1" },
+            Parameters(request));
+        Assert.Equal($"Bearer {ApiFactory.TmdbToken}", request.Headers.Authorization!.ToString());
+    }
+
+    [Fact]
+    public async Task Without_a_title_or_person_tmdbs_discover_applies_the_filters()
+    {
+        _tmdb.RespondWithMovies([]);
+
+        await Search("yearFrom=1990&yearTo=1999&genre=27&genre=35&minRating=7.5&minVotes=1000&includeAdult=true");
+
+        var request = Assert.Single(_tmdb.Requests);
+        Assert.Equal("https://api.themoviedb.org/3/discover/movie", request.RequestUri!.GetLeftPart(UriPartial.Path));
+        Assert.Equal(
+            new()
+            {
+                ["primary_release_date.gte"] = "1990-01-01",
+                ["primary_release_date.lte"] = "1999-12-31",
+                ["with_genres"] = "27,35",
+                ["vote_average.gte"] = "7.5",
+                ["vote_count.gte"] = "1000",
+                ["include_adult"] = "true",
+                ["page"] = "1"
+            },
+            Parameters(request));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("title=&actor=&director=")]
+    [InlineData("title=%20&actor=%20&director=%20")]
+    [InlineData("includeAdult=true&limit=50&page=2")]
+    public async Task An_empty_search_is_rejected_without_calling_tmdb(string query)
+    {
+        var response = await _client.GetAsync($"/api/movies/search?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.Equal(["Fill in at least one search field."], problem!.Errors["Search"]);
+        Assert.Empty(_tmdb.Requests);
+    }
+
+    [Theory]
+    [InlineData("yearFrom=2000")]
+    [InlineData("yearTo=2000")]
+    [InlineData("genre=27")]
+    [InlineData("minRating=7")]
+    [InlineData("minVotes=10")]
+    public async Task One_filter_is_enough_to_search(string query)
+    {
+        _tmdb.RespondWithMovies([Movie(1)]);
+
+        Assert.Equal([1], Ids(await Search(query)));
+        Assert.Equal("/3/discover/movie", Assert.Single(_tmdb.Requests).RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task Search_formats_the_movie_for_presentation()
+    {
+        _tmdb.RespondWithMovies([
+            Movie(1, rating: 8.4, genres: [Action, Horror, 999999], date: "2010-07-15", poster: "/poster.jpg"),
+            Movie(2, date: "", poster: null)
+        ]);
+
+        var response = await Search("title=x");
+
+        var known = response.Results[0];
+        Assert.Equal(("Movie 1", new DateOnly(2010, 7, 15), "Plot 1", 8.4, 100), (known.Title, known.ReleaseDate, known.Overview, known.Rating, known.VoteCount));
+        Assert.Equal(["Action", "Horror"], known.Genres);
+        Assert.Equal("https://image.tmdb.org/t/p/w342/poster.jpg", known.PosterUrl);
+        Assert.Null(response.Results[1].ReleaseDate);
+        Assert.Null(response.Results[1].PosterUrl);
+    }
+
+    [Fact]
+    public async Task A_title_with_filters_combines_text_search_and_discover()
+    {
+        _tmdb.RespondWithMovies(
+            byTitle: [
+                Movie(1, title: "Night One", genres: [Horror]),
+                Movie(2, title: "Night Two", genres: [Action]),
+                Movie(3, title: "Night Three", genres: [Horror])
+            ],
+            byFilters: [
+                Movie(3, title: "Night Three", genres: [Horror]),
+                Movie(4, title: "Fright NIGHT", genres: [Horror]),
+                Movie(5, title: "Something else", genres: [Horror]),
+                Movie(6, title: "Also something else", genres: [Horror])
+            ]);
+
+        var response = await Search("title=%20night%20&genre=27");
+
+        Assert.Equal([1, 3, 4], Ids(response));
+        Assert.Equal((3, 3), (response.TotalResults, response.TotalMatches));
+        Assert.Equal(["/3/search/movie", "/3/discover/movie"], _tmdb.Requests.Select(request => request.RequestUri!.AbsolutePath));
+    }
+
+    [Fact]
+    public async Task Combining_text_search_and_discover_never_gives_more_movies_than_the_limit()
+    {
+        _tmdb.RespondWithMovies(
+            byTitle: [.. Enumerable.Range(1, 100).Select(id => Movie(id))],
+            byFilters: [.. Enumerable.Range(101, 100).Select(id => Movie(id))]);
+
+        Assert.Equal(50, (await Search("title=movie&minVotes=1&limit=50")).TotalResults);
+        Assert.Equal(6, _tmdb.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData("", new[] { 1, 2, 3, 4 })]
+    [InlineData("&sort=rating", new[] { 3, 4, 1, 2 })]
+    [InlineData("&sort=votes", new[] { 2, 4, 1, 3 })]
+    [InlineData("&sort=newest", new[] { 3, 1, 4, 2 })]
+    [InlineData("&sort=oldest", new[] { 4, 1, 3, 2 })]
+    public async Task Results_can_be_sorted(string sort, int[] expected)
+    {
+        _tmdb.RespondWithMovies([
+            Movie(1, rating: 7, votes: 20, date: "2005-05-05"),
+            Movie(2, rating: 6.9, votes: 500, date: ""),
+            Movie(3, rating: 9, votes: 1, date: "2005-12-31"),
+            Movie(4, rating: 7, votes: 30, date: "1999-01-01")
+        ]);
+
+        Assert.Equal(expected, Ids(await Search("title=x" + sort)));
+    }
+
+    [Fact]
+    public async Task Sorting_covers_all_pages()
+    {
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 30).Select(id => Movie(id, votes: id))]);
+
+        Assert.Equal(Enumerable.Range(1, 10).Reverse(), Ids(await Search("title=x&sort=votes&page=2")));
+    }
+
+    [Theory]
+    [InlineData("&genre=27", new[] { 1, 2 })]
+    [InlineData("&genre=27&genre=28", new[] { 1 })]
+    [InlineData("&minRating=7", new[] { 1, 3 })]
+    [InlineData("&genre=27&minRating=7", new[] { 1 })]
+    [InlineData("&genre=37", new int[0])]
+    [InlineData("&minVotes=100", new[] { 1, 2 })]
+    [InlineData("&yearFrom=2005", new[] { 2, 3 })]
+    [InlineData("&yearTo=2005", new[] { 1, 2 })]
+    [InlineData("&yearFrom=2000&yearTo=2009", new[] { 2 })]
+    [InlineData("&yearFrom=2005&yearTo=2005&minVotes=1", new[] { 2 })]
+    [InlineData("&minRating=1", new[] { 1, 2, 3 })]
+    [InlineData("&minRating=1&includeAdult=true", new[] { 1, 2, 3, 5 })]
+    public async Task Filters_apply_to_a_title_search(string filter, int[] expected)
+    {
+        _tmdb.RespondWithMovies([
+            Movie(1, rating: 7, genres: [Action, Horror], date: "1999-12-31", votes: 100),
+            Movie(2, rating: 6.9, genres: [Horror], date: "2005-01-01", votes: 5000),
+            Movie(3, rating: 9, genres: [Action], date: "2010-06-01", votes: 99),
+            Movie(4, rating: 0, genres: [], date: "", votes: 0),
+            Movie(5, rating: 1, genres: [], date: "", votes: 0, adult: true)
+        ]);
+
+        var response = await Search("title=x" + filter);
+
+        Assert.Equal(expected, Ids(response));
+        Assert.Equal(expected.Length, response.TotalResults);
+    }
+
+    [Fact]
+    public async Task Results_come_in_pages_of_20_after_filtering()
+    {
+        // Every second movie is horror, so 50 of the first 100 match.
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 100).Select(id => Movie(id, genres: [id % 2 == 0 ? Horror : Action]))], totalResults: 10000);
+
+        var last = await Search("title=x&genre=27&page=3");
+
+        Assert.Equal(Enumerable.Range(41, 10).Select(i => i * 2), Ids(last));
+        Assert.Equal((3, 3, 50, 10000), (last.Page, last.TotalPages, last.TotalResults, last.TotalMatches));
+    }
+
+    [Theory]
+    [InlineData("title=x", 5, 100)]
+    [InlineData("title=x&limit=1", 1, 1)]
+    [InlineData("title=x&limit=50", 3, 50)]
+    [InlineData("title=x&limit=500", 25, 500)]
+    [InlineData("yearFrom=1990&limit=50", 3, 50)]
+    public async Task The_limit_decides_how_many_movies_are_loaded(string query, int expectedCalls, int expectedMovies)
+    {
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 600).Select(id => Movie(id))]);
+
+        var response = await Search(query);
+
+        Assert.Equal((expectedMovies, 600), (response.TotalResults, response.TotalMatches));
+        Assert.Equal(Enumerable.Range(1, expectedCalls), _tmdb.Requests.Select(request => int.Parse(Parameters(request)["page"])).Order());
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(20, 1)]
+    [InlineData(21, 2)]
+    public async Task Search_only_requests_pages_that_exist(int movies, int expectedCalls)
+    {
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, movies).Select(id => Movie(id))]);
+
+        Assert.Equal(movies, (await Search("title=x")).TotalResults);
+        Assert.Equal(expectedCalls, _tmdb.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Movies_that_tmdb_returns_twice_are_shown_once()
+    {
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 20).Append(20).Append(21).Select(id => Movie(id))]);
+
+        Assert.Equal(21, (await Search("title=x")).TotalResults);
+    }
+
+    [Fact]
+    public async Task Repeated_movies_are_replaced_with_movies_from_the_next_page()
+    {
+        // Page 2 repeats five movies of page 1, so two pages only hold 35 different movies.
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, 20).Concat(Enumerable.Range(1, 5)).Concat(Enumerable.Range(21, 60)).Select(id => Movie(id))]);
+
+        Assert.Equal(40, (await Search("title=x&limit=40")).TotalResults);
+        Assert.Equal(3, _tmdb.Requests.Count);
+    }
+
+    [Fact]
+    public async Task An_actor_search_returns_the_movies_they_played_in_with_the_most_reviewed_first()
+    {
+        _tmdb.RespondWithPeople(new FakePerson(1, "Tom Hanks",
+            Cast: [Movie(1, votes: 10), Movie(2, votes: 30), Movie(2, votes: 30), Movie(3, votes: 20), Movie(4, votes: 99, adult: true)],
+            Crew: [Movie(5, job: "Producer"), Movie(6, job: "Director")]));
+
+        var response = await Search("actor=hanks&limit=2");
+
+        Assert.Equal([2, 3], Ids(response));
+        Assert.Equal((2, 3), (response.TotalResults, response.TotalMatches));
+        Assert.Equal(("Tom Hanks", null), (response.Actor, response.Director));
+    }
+
+    [Fact]
+    public async Task A_director_search_leaves_out_movies_where_they_had_another_job()
+    {
+        _tmdb.RespondWithPeople(new FakePerson(1, "Steven Spielberg",
+            Cast: [Movie(1)],
+            Crew: [Movie(2, job: "Director"), Movie(2, job: "Writer"), Movie(3, job: "Producer")]));
+
+        var response = await Search("director=steven%20spielberg");
+
+        Assert.Equal([2], Ids(response));
+        Assert.Equal((null, "Steven Spielberg"), (response.Actor, response.Director));
+    }
+
+    [Theory]
+    [InlineData("", new[] { 1, 2 })]
+    [InlineData("&title=amelie", new[] { 1 })]
+    [InlineData("&yearFrom=2005&yearTo=2010", new[] { 2 })]
+    [InlineData("&minVotes=1000", new int[0])]
+    public async Task Actor_director_title_and_filters_can_be_combined(string extra, int[] expected)
+    {
+        _tmdb.RespondWithPeople(
+            new FakePerson(1, "An Actor", Cast: [Movie(1), Movie(2), Movie(3)], Crew: []),
+            new FakePerson(2, "A Director", Cast: [], Crew: [
+                Movie(1, job: "Director", title: "Le Fabuleux Destin d'Amélie Poulain", date: "2001-04-25", votes: 900),
+                Movie(2, job: "Director", date: "2007-01-01", votes: 100),
+                Movie(4, job: "Director")
+            ]));
+
+        Assert.Equal(expected, Ids(await Search("actor=an%20actor&director=a%20director" + extra)));
+    }
+
+    [Fact]
+    public async Task People_with_the_same_name_are_told_apart_by_their_role()
+    {
+        _tmdb.RespondWithPeople(
+            new FakePerson(1, "Steve McQueen", Cast: [Movie(1, votes: 3000)], Crew: []),
+            new FakePerson(2, "Steve McQueen", Cast: [Movie(2, votes: 5)], Crew: [Movie(3, job: "Director", votes: 9000)]));
+
+        Assert.Equal([1], Ids(await Search("actor=steve%20mcqueen")));
+        Assert.Equal([3], Ids(await Search("director=steve%20mcqueen")));
+    }
+
+    [Fact]
+    public async Task A_full_name_wins_from_a_more_famous_similar_name()
+    {
+        _tmdb.RespondWithPeople(
+            new FakePerson(1, "Jordan Peele Smith", Cast: [Movie(1, votes: 9000)], Crew: []),
+            new FakePerson(2, "Jordan Peele", Cast: [Movie(2, votes: 5)], Crew: []));
+
+        Assert.Equal([2], Ids(await Search("actor=jordan%20peele")));
+        Assert.Equal([1], Ids(await Search("actor=jordan")));
+    }
+
+    [Theory]
+    [InlineData("actor=nobody", "Actor", "No actor named \"nobody\" was found.")]
+    [InlineData("director=nobody", "Director", "No director named \"nobody\" was found.")]
+    [InlineData("director=only%20acts", "Director", "No director named \"only acts\" was found.")]
+    public async Task An_unknown_person_gives_a_clear_message(string query, string field, string message)
+    {
+        _tmdb.RespondWithPeople(new FakePerson(1, "Only Acts", Cast: [Movie(1)], Crew: []));
+
+        var response = await _client.GetAsync($"/api/movies/search?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+        Assert.Equal([message], problem!.Errors[field]);
+    }
+
+    [Theory]
+    [InlineData("yearFrom=abc")]
+    [InlineData("yearFrom=1873")]
+    [InlineData("yearTo=2031")]
+    [InlineData("yearFrom=2001&yearTo=2000")]
+    [InlineData("genre=horror")]
+    [InlineData("genre=27&genre=horror")]
+    [InlineData("sort=title")]
+    [InlineData("minRating=-0.1")]
+    [InlineData("minRating=10.1")]
+    [InlineData("minRating=NaN")]
+    [InlineData("minVotes=-1")]
+    [InlineData("includeAdult=maybe")]
+    [InlineData("limit=0")]
+    [InlineData("limit=501")]
+    [InlineData("page=0")]
+    [InlineData("page=26")]
+    public async Task Invalid_search_is_rejected_without_calling_tmdb(string query)
+    {
+        var response = await _client.GetAsync($"/api/movies/search?title=x&{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        Assert.Empty(_tmdb.Requests);
+    }
+
+    [Theory]
+    [InlineData("title")]
+    [InlineData("actor")]
+    [InlineData("director")]
+    public async Task Overlong_text_is_rejected(string parameter)
+    {
+        var response = await _client.GetAsync($"/api/movies/search?{parameter}={new string('x', 101)}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(_tmdb.Requests);
+    }
+
+    [Fact]
+    public async Task Details_include_directors_and_the_first_five_cast_members()
+    {
+        _tmdb.Respond(_ => Json("""
+            {
+              "id": 27205, "title": "Inception", "tagline": "Your mind is the scene of the crime.", "overview": "A thief.",
+              "release_date": "2010-07-15", "runtime": 148, "poster_path": "/p.jpg", "vote_average": 8.4, "vote_count": 39000,
+              "genres": [{ "id": 28, "name": "Action" }, { "id": 878, "name": "Science Fiction" }],
+              "credits": {
+                "cast": [{ "name": "A" }, { "name": "B" }, { "name": "C" }, { "name": "D" }, { "name": "E" }, { "name": "F" }],
+                "crew": [{ "name": "Writer", "job": "Screenplay" }, { "name": "Christopher Nolan", "job": "Director" }]
+              }
+            }
+            """));
+
+        var movie = await _client.GetFromJsonAsync<MovieDetails>("/api/movies/27205");
+
+        Assert.Equal("https://api.themoviedb.org/3/movie/27205?append_to_response=credits", Assert.Single(_tmdb.Requests).RequestUri!.ToString());
+        Assert.Equal(("Inception", 148, new DateOnly(2010, 7, 15)), (movie!.Title, movie.RuntimeMinutes, movie.ReleaseDate));
+        Assert.Equal(["Action", "Science Fiction"], movie.Genres);
+        Assert.Equal(["Christopher Nolan"], movie.Directors);
+        Assert.Equal(["A", "B", "C", "D", "E"], movie.Cast);
+    }
+
+    [Fact]
+    public async Task Details_cope_with_missing_information()
+    {
+        _tmdb.Respond(_ => Json("""
+            {
+              "id": 1, "title": "Unknown", "tagline": "", "overview": "", "release_date": "", "runtime": 0, "poster_path": null,
+              "vote_average": 0, "vote_count": 0, "genres": [], "credits": { "cast": [], "crew": [] }
+            }
+            """));
+
+        var movie = await _client.GetFromJsonAsync<MovieDetails>("/api/movies/1");
+
+        Assert.Null(movie!.ReleaseDate);
+        Assert.Null(movie.RuntimeMinutes);
+        Assert.Null(movie.PosterUrl);
+        Assert.Empty(movie.Directors);
+    }
+
+    [Fact]
+    public async Task Unknown_movie_is_not_found()
+    {
+        _tmdb.Respond(_ => new HttpResponseMessage(HttpStatusCode.NotFound));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _client.GetAsync("/api/movies/1")).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/", "text/html")]
+    [InlineData("/movie.html", "text/html")]
+    [InlineData("/common.js", "text/javascript")]
+    [InlineData("/app.js", "text/javascript")]
+    [InlineData("/movie.js", "text/javascript")]
+    public async Task The_pages_themselves_are_public_and_never_outdated(string path, string contentType)
+    {
+        _client.DefaultRequestHeaders.Authorization = null;
+
+        var response = await _client.GetAsync(path);
+
+        Assert.True(response.Headers.CacheControl?.NoCache);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(contentType, response.Content.Headers.ContentType?.MediaType);
+    }
+
+    private async Task<SearchResponse> Search(string query) =>
+        (await _client.GetFromJsonAsync<SearchResponse>($"/api/movies/search?{query}"))!;
+
+    private static IEnumerable<int> Ids(SearchResponse response) => response.Results.Select(movie => movie.Id);
+
+    private static Dictionary<string, string> Parameters(HttpRequestMessage request) =>
+        QueryHelpers.ParseQuery(request.RequestUri!.Query).ToDictionary(pair => pair.Key, pair => pair.Value.ToString());
+
+    private static object Movie(
+        int id, double rating = 5, int[]? genres = null, string date = "2000-01-01", string? poster = "/p.jpg",
+        int votes = 100, bool adult = false, string? title = null, string? job = null) => new
+    {
+        id, title = title ?? $"Movie {id}", overview = $"Plot {id}", release_date = date, poster_path = poster,
+        genre_ids = genres ?? [], vote_average = rating, vote_count = votes, adult, job
+    };
+
+    private static HttpResponseMessage Json(string json) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+}

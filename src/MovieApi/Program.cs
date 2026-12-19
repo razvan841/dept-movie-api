@@ -4,16 +4,24 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MovieApi;
 using MovieApi.Auth;
 using MovieApi.Data;
+using MovieApi.Movies;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = "frontend" });
 
 var postgres = builder.Configuration.Required("ConnectionStrings:Postgres");
 var redis = builder.Configuration.Required("ConnectionStrings:Redis");
+var tmdbToken = builder.Configuration.Required("Tmdb:AccessToken");
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(postgres));
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
 builder.AddAuth();
+builder.Services.AddScoped<MovieSearch>();
+builder.Services.AddHttpClient<TmdbClient>(http =>
+{
+    http.BaseAddress = new Uri("https://api.themoviedb.org/3/");
+    http.DefaultRequestHeaders.Authorization = new("Bearer", tmdbToken);
+});
 
 // Postgres holds the users, so the app cannot work without it.
 // Redis is only a cache: losing it makes the app slower, not broken.
@@ -29,11 +37,20 @@ await app.PrepareDatabaseAsync();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// The page is public, because it contains the login form. The movie data behind it is not.
+app.UseDefaultFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // Browsers may keep these files, but must ask if they changed. Otherwise an update can mix old and new files.
+    OnPrepareResponse = file => file.Context.Response.Headers.CacheControl = "no-cache"
+});
+
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAuth();
+app.MapMovies();
 
 // Only status names are returned. Exception details could reveal hosts or credentials.
 app.MapHealthChecks("/health", new HealthCheckOptions

@@ -5,6 +5,7 @@ public class StartupTests
     [Theory]
     [InlineData("ConnectionStrings:Postgres", "", "'ConnectionStrings:Postgres' is missing")]
     [InlineData("ConnectionStrings:Redis", "", "'ConnectionStrings:Redis' is missing")]
+    [InlineData("Tmdb:AccessToken", "", "'Tmdb:AccessToken' is missing")]
     [InlineData("Jwt:SigningKey", "", "'Jwt:SigningKey' is missing")]
     [InlineData("Jwt:SigningKey", "too-short", "'Jwt:SigningKey' must be at least 32")]
     public void Bad_settings_stop_startup_with_a_clear_message(string key, string value, string expected)
