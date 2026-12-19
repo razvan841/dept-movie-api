@@ -33,7 +33,7 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
     {
         var client = CreateClient();
         var response = await client.PostAsJsonAsync(
-            "/api/auth/register", new { userName = $"user-{Guid.NewGuid():N}"[..20], password = "a-good-password" });
+            "/api/auth/register", new { userName = $"user-{Guid.NewGuid():N}"[..20], password = "A-good-password1" });
         var token = await response.Content.ReadFromJsonAsync<TokenResponse>();
         client.DefaultRequestHeaders.Authorization = new("Bearer", token!.AccessToken);
         return client;

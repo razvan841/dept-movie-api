@@ -21,7 +21,7 @@ You need Docker.
 The tables and a demo account are created on startup. On the very first start, the log shows one failed
 query on `__EFMigrationsHistory`. That is expected: it is how Entity Framework finds out the database is empty.
 
-**Demo account:** username `demo`, password `demo-movies`.
+**Demo account:** username `demo`, password `Demo-movies1`.
 
 ### Run the tests
 
@@ -46,7 +46,8 @@ dotnet test
 | `GET /api/genres` | Yes | Lists the genres to filter on |
 | `GET /health` | No | Reports whether PostgreSQL and Redis are reachable |
 
-Register and login take `{"userName": "...", "password": "..."}`.
+Register and login take `{"userName": "...", "password": "..."}`. A password needs at least 8 characters, a digit and an
+uppercase letter.
 Send the token with other requests as `Authorization: Bearer <token>`.
 
 All search parameters can be combined, for example
@@ -422,7 +423,7 @@ The project is built in phases. Each phase ends with a working and tested app.
 | Tokens have no start time | Docker's clock on Windows can jump back a few seconds. A new token would then be "not valid yet", and you would land on the login page again. |
 | Endpoints need a login by default | Forgetting a setting on a new endpoint leaves it locked instead of open. A test lists the public ones. |
 | Rate limit on login and register | 10 requests per minute per IP address slows down password guessing. There is no lockout per account, which keeps the user data minimal. |
-| Passwords need 6 characters, but no symbols or digits | Length adds more strength than forced symbols, which people tend to add in predictable ways. |
+| Passwords need 8 characters, a digit and an uppercase letter | That rules out the easiest ones to guess. The page shows these rules when you register, and the API checks them as well. |
 | Each search uses the TMDB endpoint that fits | No single one can do everything. The table above shows which one is used when. |
 | With a title, the app only uses TMDB's title search, and filters what it returns | One simple rule for every combination. The app keeps loading pages until enough movies pass the filters, so you always get as many as you asked for when they exist. That is usually fast: 100 movies called "hello" with at least one review take less than half a second. A common title with strict filters is the exception. "the" with Tom Hanks goes through all 500 pages that TMDB gives for one search, which takes about 25 seconds the first time. After that, the answers come from the cache. |
 | A new search cancels the previous one | A search through hundreds of pages would otherwise continue after you reset the form or look for something else. |

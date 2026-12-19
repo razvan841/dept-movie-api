@@ -86,6 +86,25 @@ function showResults({ results, page, totalPages, totalResults, totalMatches, ac
   showPager(page, totalPages, goToPage);
 }
 
+// Logging in and registering share one form.
+$('switch').addEventListener('click', () => {
+  const register = $('log-in').value === 'login';
+  $('login-title').textContent = $('log-in').textContent = register ? 'Register' : 'Log in';
+  $('log-in').value = register ? 'register' : 'login';
+  $('password').autocomplete = register ? 'new-password' : 'current-password';
+  $('password-rules').hidden = !register;
+  $('switch-question').textContent = register ? 'Already have an account?' : 'No account?';
+  $('switch').textContent = register ? 'Log in here' : 'Register here';
+  $('login-error').textContent = '';
+});
+
+$('show-password').addEventListener('click', () => {
+  const show = $('password').type === 'password';
+  $('password').type = show ? 'text' : 'password';
+  $('show-password').textContent = show ? 'Hide' : 'Show';
+  $('show-password').ariaLabel = show ? 'Hide password' : 'Show password';
+});
+
 $('login').addEventListener('submit', async event => {
   event.preventDefault();
   $('login-error').textContent = '';

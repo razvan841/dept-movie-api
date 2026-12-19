@@ -185,8 +185,8 @@ public class ReliabilityTests
     }
 
     [Theory]
-    [InlineData("""{"userName":"ab","password":"short"}""", "Username must be 3 to 32 characters long.", "Password must be 6 to 128 characters long.")]
-    [InlineData("""{"userName":"has space","password":"a-good-password"}""", "Username can only contain letters, digits, '.', '_' and '-'.")]
+    [InlineData("""{"userName":"ab","password":"short"}""", "Username must be 3 to 32 characters long.", "Password must be 8 to 128 characters long.", "Password must contain at least one digit and one uppercase letter.")]
+    [InlineData("""{"userName":"has space","password":"A-good-password1"}""", "Username can only contain letters, digits, '.', '_' and '-'.")]
     [InlineData("{}", "Username is required.", "Password is required.")]
     public async Task Wrong_login_input_is_explained(string json, params string[] messages)
     {

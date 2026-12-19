@@ -17,7 +17,7 @@ namespace MovieApi.Tests;
 [Collection("api")]
 public class AuthTests(ApiFixture fixture)
 {
-    private const string Password = "a-good-password";
+    private const string Password = "A-good-password1";
     private readonly HttpClient _client = fixture.Api.CreateClient();
 
     [Fact]
@@ -49,7 +49,7 @@ public class AuthTests(ApiFixture fixture)
     [Fact]
     public async Task Demo_account_from_the_readme_can_log_in()
     {
-        var response = await Login("demo", "demo-movies");
+        var response = await Login("demo", "Demo-movies1");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
@@ -73,7 +73,7 @@ public class AuthTests(ApiFixture fixture)
         var name = NewName();
         await Register(name);
 
-        var wrongPassword = await Login(name, "not-the-password");
+        var wrongPassword = await Login(name, "Not-the-password1");
         var unknownUser = await Login(NewName(), Password);
 
         Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
@@ -82,12 +82,14 @@ public class AuthTests(ApiFixture fixture)
     }
 
     [Theory]
-    [InlineData("""{"userName":"ab","password":"a-good-password"}""")]
-    [InlineData("""{"userName":"has space","password":"a-good-password"}""")]
-    [InlineData("""{"userName":"nul\u0000byte","password":"a-good-password"}""")]
-    [InlineData("""{"userName":"someone","password":"short"}""")]
+    [InlineData("""{"userName":"ab","password":"A-good-password1"}""")]
+    [InlineData("""{"userName":"has space","password":"A-good-password1"}""")]
+    [InlineData("""{"userName":"nul\u0000byte","password":"A-good-password1"}""")]
+    [InlineData("""{"userName":"someone","password":"Seven-7"}""")]
+    [InlineData("""{"userName":"someone","password":"no-uppercase1"}""")]
+    [InlineData("""{"userName":"someone","password":"No-digit-here"}""")]
     [InlineData("""{"userName":"someone"}""")]
-    [InlineData("""{"password":"a-good-password"}""")]
+    [InlineData("""{"password":"A-good-password1"}""")]
     [InlineData("{}")]
     [InlineData("not json")]
     public async Task Invalid_input_is_rejected_by_register_and_login(string json)
@@ -104,9 +106,15 @@ public class AuthTests(ApiFixture fixture)
     [Fact]
     public async Task Overlong_password_is_rejected()
     {
-        var response = await Register(NewName(), new string('a', 129));
+        var response = await Register(NewName(), "A1" + new string('a', 127));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Eight_characters_with_a_digit_and_an_uppercase_letter_are_enough()
+    {
+        Assert.Equal(HttpStatusCode.Created, (await Register(NewName(), "Eight-88")).StatusCode);
     }
 
     [Fact]
