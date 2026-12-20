@@ -1,7 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using MovieApi.Tmdb;
 
-namespace MovieApi.Movies;
+namespace MovieApi.Models;
 
 public record SearchRequest(
     [StringLength(100, ErrorMessage = "Title can be at most {1} characters long.")] string? Title,

@@ -1,12 +1,10 @@
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
-using MovieApi;
-using MovieApi.Auth;
 using MovieApi.Data;
-using MovieApi.Interactions;
-using MovieApi.Movies;
-using MovieApi.Recommendations;
+using MovieApi.Endpoints;
+using MovieApi.Services;
+using MovieApi.Setup;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, WebRootPath = "frontend" });
 

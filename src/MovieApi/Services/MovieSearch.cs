@@ -1,11 +1,7 @@
-using MovieApi.Recommendations;
+using MovieApi.Models;
+using MovieApi.Tmdb;
 
-namespace MovieApi.Movies;
-
-public record Filmography(int Id, string Person, IReadOnlyList<TmdbMovie> Movies)
-{
-    public bool Includes(TmdbMovie movie) => Movies.Any(other => other.Id == movie.Id);
-}
+namespace MovieApi.Services;
 
 public class MovieSearch(TmdbClient tmdb, Recommender recommender)
 {

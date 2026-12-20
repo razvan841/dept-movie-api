@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using MovieApi.Data;
 using Npgsql;
 
-namespace MovieApi.Auth;
+namespace MovieApi.Services;
 
 public class UserService(AppDbContext db, IPasswordHasher<User> hasher)
 {

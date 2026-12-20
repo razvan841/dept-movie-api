@@ -4,10 +4,11 @@ using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
 using Microsoft.ML.Tokenizers;
-using MovieApi.Movies;
+using MovieApi.Models;
+using MovieApi.Tmdb;
 using SessionOptions = Microsoft.ML.OnnxRuntime.SessionOptions;
 
-namespace MovieApi.Recommendations;
+namespace MovieApi.Services;
 
 // Turns a movie into a list of numbers that describes what it is about. Similar movies get similar numbers.
 public sealed class MovieEncoder(HybridCache cache) : IDisposable

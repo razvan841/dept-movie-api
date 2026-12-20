@@ -2,7 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.WebUtilities;
-using MovieApi.Movies;
+using MovieApi.Tmdb;
 
 namespace MovieApi.Tests;
 

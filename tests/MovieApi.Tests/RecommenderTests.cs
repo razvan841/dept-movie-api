@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using MovieApi.Movies;
+using MovieApi.Models;
 
 namespace MovieApi.Tests;
 

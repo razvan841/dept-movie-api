@@ -1,7 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using MovieApi.Auth;
+using MovieApi.Data;
+using MovieApi.Services;
 
-namespace MovieApi.Data;
+namespace MovieApi.Setup;
 
 public static class DatabaseSetup
 {

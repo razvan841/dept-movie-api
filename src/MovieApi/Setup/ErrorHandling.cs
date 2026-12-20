@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Diagnostics;
-using MovieApi.Movies;
+using MovieApi.Tmdb;
 
-namespace MovieApi;
+namespace MovieApi.Setup;
 
 public static class ErrorHandlingSetup
 {

@@ -1,4 +1,4 @@
-namespace MovieApi;
+namespace MovieApi.Setup;
 
 public static class ConfigurationExtensions
 {

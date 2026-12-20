@@ -1,9 +1,9 @@
 using System.Numerics.Tensors;
 using MovieApi.Data;
-using MovieApi.Interactions;
-using MovieApi.Movies;
+using MovieApi.Models;
+using MovieApi.Tmdb;
 
-namespace MovieApi.Recommendations;
+namespace MovieApi.Services;
 
 public class Recommender(InteractionService interactions, TmdbClient tmdb, MovieEncoder encoder)
 {

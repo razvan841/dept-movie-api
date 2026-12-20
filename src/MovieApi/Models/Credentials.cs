@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace MovieApi.Auth;
+namespace MovieApi.Models;
 
 public record Credentials(
     [Required(ErrorMessage = "Username is required.")]

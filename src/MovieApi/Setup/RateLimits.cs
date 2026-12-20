@@ -3,7 +3,7 @@ using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.IdentityModel.JsonWebTokens;
 
-namespace MovieApi;
+namespace MovieApi.Setup;
 
 public static class RateLimits
 {

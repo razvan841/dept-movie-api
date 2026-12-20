@@ -4,9 +4,10 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
-using MovieApi.Auth;
 using MovieApi.Data;
-using MovieApi.Movies;
+using MovieApi.Models;
+using MovieApi.Services;
+using MovieApi.Tmdb;
 using Testcontainers.PostgreSql;
 
 namespace MovieApi.Tests;

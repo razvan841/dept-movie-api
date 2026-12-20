@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.WebUtilities;
-using MovieApi.Movies;
+using MovieApi.Models;
 
 namespace MovieApi.Tests;
 

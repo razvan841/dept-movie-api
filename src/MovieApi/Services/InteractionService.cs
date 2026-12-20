@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MovieApi.Data;
 
-namespace MovieApi.Interactions;
+namespace MovieApi.Services;
 
 public class InteractionService(AppDbContext db)
 {

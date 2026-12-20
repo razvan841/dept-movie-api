@@ -356,7 +356,8 @@ A movie with a 10 from 2 reviews counts as a 6.1, while an 8 from 5,000 reviews 
 | Decision | Why |
 |---|---|
 | TMDB as the movie API | It is free for non-commercial use, and one search call returns title, release date, plot and genres. IMDb's own API is a paid product. |
-| One API project and one test project | The app is small. More layers would add files without making it easier to follow. |
+| One API project and one test project | The app is small. A project per layer would add files without making it easier to follow. |
+| Code is grouped by its role, not by feature | `Endpoints` handle the requests and call `Services`, which hold the logic. Those get movies from `Tmdb` and user data from `Data`. `Models` is what goes in and out of the API, and `Setup` configures it all at startup. Movies, interactions and recommendations use each other too much to keep them apart by feature. |
 | Redis is optional at runtime, PostgreSQL is not | Redis only holds cached data, so losing it should make the app slower, not break it. `/health` reports `Degraded` without Redis and `Unhealthy` without PostgreSQL. |
 | Without Redis, the app continues at once | It asks TMDB directly instead of waiting for Redis to come back. If Redis is reachable but hangs, each call gives up after a quarter of a second, instead of the default 5 seconds. `/health` shows when Redis is missing. |
 | TMDB's answers are cached for an hour | Sorting, going to another page and repeating a search need no new TMDB requests, and a higher limit only loads the extra movies. All users share the cache. Ratings and popularity change daily, so an hour is recent enough. |

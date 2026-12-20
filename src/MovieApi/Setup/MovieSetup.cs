@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Http.Resilience;
+using MovieApi.Services;
+using MovieApi.Tmdb;
 using Polly;
 using StackExchange.Redis;
 
-namespace MovieApi.Movies;
+namespace MovieApi.Setup;
 
 public static class MovieSetup
 {

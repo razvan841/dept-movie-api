@@ -2,10 +2,11 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.IdentityModel.JsonWebTokens;
 using MovieApi.Data;
+using MovieApi.Models;
+using MovieApi.Services;
+using MovieApi.Setup;
 
-namespace MovieApi.Auth;
-
-public record CurrentUser(Guid Id, string UserName);
+namespace MovieApi.Endpoints;
 
 public static class AuthEndpoints
 {

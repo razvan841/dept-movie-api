@@ -3,10 +3,9 @@ using System.Text;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using MovieApi.Data;
+using MovieApi.Models;
 
-namespace MovieApi.Auth;
-
-public record TokenResponse(string AccessToken, DateTimeOffset ExpiresAt);
+namespace MovieApi.Services;
 
 public class TokenService
 {

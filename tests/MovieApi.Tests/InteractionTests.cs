@@ -1,8 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
-using MovieApi.Interactions;
-using MovieApi.Movies;
+using MovieApi.Models;
 
 namespace MovieApi.Tests;
 

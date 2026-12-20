@@ -1,4 +1,4 @@
-namespace MovieApi.Movies;
+namespace MovieApi.Tmdb;
 
 public record Genre(int Id, string Name);
 

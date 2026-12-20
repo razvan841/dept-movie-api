@@ -2,8 +2,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using MovieApi.Data;
+using MovieApi.Services;
 
-namespace MovieApi.Auth;
+namespace MovieApi.Setup;
 
 public static class AuthSetup
 {

@@ -1,19 +1,12 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
-using MovieApi.Auth;
-using MovieApi.Data;
-using MovieApi.Movies;
+using MovieApi.Models;
+using MovieApi.Services;
+using MovieApi.Setup;
+using MovieApi.Tmdb;
 
-namespace MovieApi.Interactions;
-
-public record MovieListResponse(MovieSummary[] Results, int Page, int TotalPages, int TotalResults);
-
-public class InteractionTypeAttribute : AllowedValuesAttribute
-{
-    public InteractionTypeAttribute() : base(Interaction.Like, Interaction.Dislike, Interaction.Watchlist, Interaction.Favorite) =>
-        ErrorMessage = "Choose like, dislike, watchlist or favorite.";
-}
+namespace MovieApi.Endpoints;
 
 public static class InteractionEndpoints
 {
