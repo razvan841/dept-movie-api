@@ -2,7 +2,6 @@ using System.Net;
 
 namespace MovieApi.Tmdb;
 
-// The message is shown to users.
 public class TmdbException(Exception cause) : Exception(
     (cause as HttpRequestException)?.StatusCode switch
     {

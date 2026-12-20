@@ -1,11 +1,9 @@
 namespace MovieApi.Tmdb;
 
-// Total is null when there can be more matches, but nobody knows how many.
 public record TmdbMatches(IReadOnlyList<TmdbMovie> Movies, int? Total);
 
 public record TmdbPage<T>(T[] Results, int TotalPages, int TotalResults);
 
-// Job is only filled in for the crew part of a person's credits.
 public record TmdbMovie(
     int Id, string Title, string? Overview, string? ReleaseDate, string? PosterPath,
     int[] GenreIds, double VoteAverage, int VoteCount, bool Adult, string? Job);

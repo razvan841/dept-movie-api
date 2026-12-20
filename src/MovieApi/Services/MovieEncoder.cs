@@ -10,13 +10,9 @@ using SessionOptions = Microsoft.ML.OnnxRuntime.SessionOptions;
 
 namespace MovieApi.Services;
 
-// Turns a movie into a list of numbers that describes what it is about. Similar movies get similar numbers.
 public sealed class MovieEncoder(HybridCache cache) : IDisposable
 {
-    // What the model was made for. Most movies need far fewer, and the rest of a longer text is ignored.
     private const int MaxWordPieces = 256;
-
-    // The plot and title count for the other 60% of the similarity between two movies.
     private const float GenreShare = 0.4f;
 
     private static readonly string Folder = Path.Combine(AppContext.BaseDirectory, "movie-encoder");

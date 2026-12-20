@@ -2,7 +2,6 @@ namespace MovieApi.Setup;
 
 public static class ConfigurationExtensions
 {
-    /// <summary>Reads a setting the app cannot run without, so a missing one stops startup instead of failing later.</summary>
     public static string Required(this IConfiguration configuration, string key)
     {
         var value = configuration[key];

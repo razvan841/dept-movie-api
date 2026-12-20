@@ -51,8 +51,6 @@ public record SearchRequest(
 public class MovieYearAttribute : ValidationAttribute
 {
     private const int FirstYear = 1930;
-
-    // Looked up for every request, so the app does not even need a restart in the new year.
     private static int LastYear => DateTime.UtcNow.Year;
 
     public override bool IsValid(object? value) => value is not int year || (year >= FirstYear && year <= LastYear);

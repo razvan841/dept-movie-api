@@ -9,7 +9,6 @@ public class Recommender(InteractionService interactions, TmdbClient tmdb, Movie
 {
     // With feedback on this many movies, the user's taste and the reviews count equally.
     private const double EnoughFeedback = 5;
-    // The reviews always keep the other 20%.
     private const double MaxTasteWeight = 0.8;
 
     // With this many reviews, a movie's own rating and the default rating count equally.

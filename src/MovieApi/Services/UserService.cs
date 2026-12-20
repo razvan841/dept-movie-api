@@ -7,7 +7,6 @@ namespace MovieApi.Services;
 
 public class UserService(AppDbContext db, IPasswordHasher<User> hasher)
 {
-    // Returns null when the username is taken.
     public async Task<User?> RegisterAsync(string userName, string password)
     {
         var name = userName.ToLowerInvariant();
@@ -28,7 +27,6 @@ public class UserService(AppDbContext db, IPasswordHasher<User> hasher)
         }
     }
 
-    // Returns null when the username or password is wrong.
     public async Task<User?> AuthenticateAsync(string userName, string password)
     {
         var name = userName.ToLowerInvariant();

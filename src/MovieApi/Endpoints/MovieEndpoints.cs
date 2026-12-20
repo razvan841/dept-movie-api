@@ -29,7 +29,9 @@ public static class MovieEndpoints
         var people = await Task.WhenAll(
             search.FindPeopleAsync(request.Actor, request.ActorId, asDirector: false, request.IncludeAdult, cancellation),
             search.FindPeopleAsync(request.Director, request.DirectorId, asDirector: true, request.IncludeAdult, cancellation));
+
         var (actor, director) = (people[0].FirstOrDefault(), people[1].FirstOrDefault());
+        
         if (actor is null && request.HasActor)
             return Invalid(nameof(request.Actor), $"No actor named \"{request.Actor ?? request.ActorId.ToString()}\" was found.");
         if (director is null && request.HasDirector)

@@ -17,12 +17,12 @@ builder.AddErrorHandling();
 builder.AddRateLimits();
 builder.AddAuth();
 builder.AddMovies();
+
 builder.Services.AddScoped<InteractionService>();
 builder.Services.AddScoped<Recommender>();
 builder.Services.AddSingleton<MovieEncoder>();
 
-// Postgres holds the users, so the app cannot work without it.
-// Redis is only a cache: losing it makes the app slower, not broken.
+
 builder.Services.AddHealthChecks()
     .AddNpgSql(postgres, name: "postgres", failureStatus: HealthStatus.Unhealthy, timeout: TimeSpan.FromSeconds(3))
     .AddRedis(redis, name: "redis", failureStatus: HealthStatus.Degraded, timeout: TimeSpan.FromSeconds(3));
@@ -45,7 +45,6 @@ app.UseStaticFiles(new StaticFileOptions
 
 app.UseAuthentication();
 app.UseAuthorization();
-// Comes after the login check, because movie requests are counted per user.
 app.UseRateLimiter();
 
 app.MapAuth();

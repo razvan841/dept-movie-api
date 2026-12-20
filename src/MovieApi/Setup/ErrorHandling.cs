@@ -23,7 +23,6 @@ public static class ErrorHandlingSetup
     }
 }
 
-// Every text in here is shown to users. The technical details only go to the log.
 public partial class ErrorHandler(ILogger<ErrorHandler> logger) : IExceptionHandler
 {
     public const string UnreadableRequest = "The request could not be read. Send valid JSON, with the header Content-Type: application/json.";

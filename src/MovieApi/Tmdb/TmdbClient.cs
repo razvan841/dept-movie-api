@@ -11,7 +11,6 @@ namespace MovieApi.Tmdb;
 
 public class TmdbClient(HttpClient http, HybridCache cache)
 {
-    // TMDB allows about 40 requests per second.
     private const int ParallelRequests = 10;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -33,7 +32,6 @@ public class TmdbClient(HttpClient http, HybridCache cache)
         {
             ["primary_release_date.gte"] = request.YearFrom is { } from ? $"{from}-01-01" : null,
             ["primary_release_date.lte"] = request.YearTo is { } to ? $"{to}-12-31" : null,
-            // A comma means "and". TMDB also supports "or", with a pipe.
             ["with_genres"] = request.Genre is { Length: > 0 } genres ? string.Join(',', genres) : null,
             ["vote_average.gte"] = Text(request.MinRating),
             ["vote_count.gte"] = Text(request.MinVotes),
@@ -47,15 +45,12 @@ public class TmdbClient(HttpClient http, HybridCache cache)
             ["include_adult"] = Text(includeAdult)
         }, cancellation))!.Results;
 
-    // Returns null when the person does not exist.
     public Task<TmdbPersonDetails?> GetPersonAsync(int id, CancellationToken cancellation) =>
         GetAsync<TmdbPersonDetails>($"person/{id}", new() { ["append_to_response"] = "movie_credits" }, cancellation);
 
-    // Returns null when the movie does not exist.
     public Task<TmdbDetails?> GetDetailsAsync(int id, CancellationToken cancellation) =>
         GetAsync<TmdbDetails>($"movie/{id}", new() { ["append_to_response"] = "credits" }, cancellation);
 
-    // Leaves out movies that do not exist.
     public async Task<IReadOnlyCollection<TmdbDetails>> GetDetailsAsync(IEnumerable<int> ids, CancellationToken cancellation)
     {
         var movies = new ConcurrentBag<TmdbDetails>();
@@ -78,8 +73,6 @@ public class TmdbClient(HttpClient http, HybridCache cache)
 
         while (movies.Count < limit && loadedPages < first.TotalPages)
         {
-            // Not every page adds 20 movies: some do not pass the filter, and TMDB repeats some on a later page.
-            // So the pages loaded so far tell how many more it probably takes. Without any movies yet, that is infinite.
             var moviesPerPage = (double)movies.Count / loadedPages;
             var missingPages = Math.Ceiling((limit - movies.Count) / moviesPerPage);
             var availablePages = Math.Min(first.TotalPages - loadedPages, ParallelRequests);

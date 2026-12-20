@@ -12,7 +12,6 @@ public class MovieSearch(TmdbClient tmdb, Recommender recommender)
         var movies = matches.Movies;
         return matches with
         {
-            // Movies without a release date come last, whether the newest or the oldest go first.
             Movies = request.Sort switch
             {
                 "recommended" => await recommender.SortAsync(userId, movies, cancellation),

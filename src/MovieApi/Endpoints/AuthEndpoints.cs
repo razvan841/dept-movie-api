@@ -36,6 +36,5 @@ public static class AuthEndpoints
             ? TypedResults.Ok(new CurrentUser(user.Id, user.UserName))
             : TypedResults.Unauthorized();
 
-    // Every token we sign contains the user's id.
     public static Guid Id(this ClaimsPrincipal principal) => Guid.Parse(principal.FindFirstValue(JwtRegisteredClaimNames.Sub)!);
 }

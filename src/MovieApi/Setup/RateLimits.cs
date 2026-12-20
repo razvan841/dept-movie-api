@@ -17,7 +17,6 @@ public static class RateLimits
 
         builder.Services.AddRateLimiter(options =>
         {
-            // Slows down password guessing. There is no user yet, so this counts per IP address.
             options.AddPolicy(Auth, context => PerMinute(context.Connection.RemoteIpAddress?.ToString(), authPerMinute));
             options.AddPolicy(Movies, context => PerMinute(context.User.FindFirstValue(JwtRegisteredClaimNames.Sub), moviesPerMinute));
 
