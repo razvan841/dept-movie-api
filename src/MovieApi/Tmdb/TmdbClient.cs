@@ -32,7 +32,7 @@ public class TmdbClient(HttpClient http, HybridCache cache)
         {
             ["primary_release_date.gte"] = request.YearFrom is { } from ? $"{from}-01-01" : null,
             ["primary_release_date.lte"] = request.YearTo is { } to ? $"{to}-12-31" : null,
-            ["with_genres"] = request.Genre is { Length: > 0 } genres ? string.Join(',', genres) : null,
+            ["with_genres"] = request.Genre is { Length: > 0 } genres ? string.Join(request.AnyGenre ? '|' : ',', genres) : null,
             ["vote_average.gte"] = Text(request.MinRating),
             ["vote_count.gte"] = Text(request.MinVotes),
             ["include_adult"] = Text(request.IncludeAdult)
@@ -82,7 +82,9 @@ public class TmdbClient(HttpClient http, HybridCache cache)
             loadedPages += batch.Count;
         }
 
-        var total = filter is null ? first.TotalResults : loadedPages < first.TotalPages ? (int?)null : movies.Count;
+        // TMDB stops counting at 500 pages for a title, and at 1001 pages for filters. A total that high is not a real one.
+        var total = filter is null && first.TotalPages < 500 ? first.TotalResults
+            : loadedPages < first.TotalPages ? (int?)null : movies.Count;
         return new TmdbMatches([.. movies.Take(limit)], total);
 
         bool Passes(TmdbMovie movie) => filter is null || filter(movie);

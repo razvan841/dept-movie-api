@@ -49,12 +49,14 @@ public class MovieTests
         Assert.Equal($"Bearer {ApiFactory.TmdbToken}", request.Headers.Authorization!.ToString());
     }
 
-    [Fact]
-    public async Task Without_a_title_or_person_tmdbs_discover_applies_the_filters()
+    [Theory]
+    [InlineData("", "27,35")]
+    [InlineData("&anyGenre=true", "27|35")]
+    public async Task Without_a_title_or_person_tmdbs_discover_applies_the_filters(string extra, string genres)
     {
         _tmdb.RespondWithMovies([]);
 
-        await Search("yearFrom=1990&yearTo=1999&genre=27&genre=35&minRating=7.5&minVotes=1000&includeAdult=true");
+        await Search("yearFrom=1990&yearTo=1999&genre=27&genre=35&minRating=7.5&minVotes=1000&includeAdult=true" + extra);
 
         var request = Assert.Single(_tmdb.Requests);
         Assert.Equal("https://api.themoviedb.org/3/discover/movie", request.RequestUri!.GetLeftPart(UriPartial.Path));
@@ -63,7 +65,7 @@ public class MovieTests
             {
                 ["primary_release_date.gte"] = "1990-01-01",
                 ["primary_release_date.lte"] = "1999-12-31",
-                ["with_genres"] = "27,35",
+                ["with_genres"] = genres,
                 ["vote_average.gte"] = "7.5",
                 ["vote_count.gte"] = "1000",
                 ["include_adult"] = "true",
@@ -76,15 +78,15 @@ public class MovieTests
     [InlineData("")]
     [InlineData("title=&actor=&director=")]
     [InlineData("title=%20&actor=%20&director=%20")]
-    [InlineData("includeAdult=true&limit=50&page=2")]
-    public async Task An_empty_search_is_rejected_without_calling_tmdb(string query)
+    [InlineData("sort=votes&limit=50&anyGenre=true")]
+    public async Task A_search_without_filters_returns_the_most_popular_movies(string query)
     {
-        var response = await _client.GetAsync($"/api/movies/search?{query}");
+        _tmdb.RespondWithMovies([Movie(1)]);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
-        Assert.Equal(["Fill in at least one search field."], problem!.Errors["Search"]);
-        Assert.Empty(_tmdb.Requests);
+        Assert.Equal([1], Ids(await Search(query)));
+        var request = Assert.Single(_tmdb.Requests);
+        Assert.Equal("/3/discover/movie", request.RequestUri!.AbsolutePath);
+        Assert.Equal(new() { ["include_adult"] = "false", ["page"] = "1" }, Parameters(request));
     }
 
     [Theory]
@@ -182,6 +184,9 @@ public class MovieTests
     [Theory]
     [InlineData("&genre=27", new[] { 1, 2 })]
     [InlineData("&genre=27&genre=28", new[] { 1 })]
+    [InlineData("&genre=27&genre=28&anyGenre=true", new[] { 1, 2, 3 })]
+    [InlineData("&genre=27&genre=37&anyGenre=true", new[] { 1, 2 })]
+    [InlineData("&minVotes=0&anyGenre=true", new[] { 1, 2, 3, 4 })]
     [InlineData("&minRating=7", new[] { 1, 3 })]
     [InlineData("&genre=27&minRating=7", new[] { 1 })]
     [InlineData("&genre=37", new int[0])]
@@ -236,6 +241,18 @@ public class MovieTests
 
         Assert.Equal((shown, total), (response.TotalResults, response.TotalMatches));
         Assert.Equal(expectedCalls, _tmdb.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(9980, 9980)]
+    [InlineData(10000, null)]
+    public async Task The_total_is_unknown_when_tmdb_stopped_counting(int movies, int? total)
+    {
+        _tmdb.RespondWithMovies([.. Enumerable.Range(1, movies).Select(id => Movie(id))]);
+
+        var response = await Search("limit=20");
+
+        Assert.Equal((20, total), (response.TotalResults, response.TotalMatches));
     }
 
     [Theory]
@@ -456,6 +473,7 @@ public class MovieTests
     [InlineData("minRating=10.1")]
     [InlineData("minRating=NaN")]
     [InlineData("minVotes=-1")]
+    [InlineData("anyGenre=maybe")]
     [InlineData("includeAdult=maybe")]
     [InlineData("limit=0")]
     [InlineData("limit=501")]

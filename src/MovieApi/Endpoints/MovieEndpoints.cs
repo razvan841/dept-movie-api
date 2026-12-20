@@ -21,8 +21,6 @@ public static class MovieEndpoints
     private static async Task<Results<Ok<SearchResponse>, ValidationProblem>> Search(
         [AsParameters] SearchRequest request, ClaimsPrincipal user, MovieSearch search, CancellationToken cancellation)
     {
-        if (request.IsEmpty)
-            return Invalid("Search", "Fill in at least one search field.");
         if (request.YearFrom > request.YearTo)
             return Invalid(nameof(request.YearTo), "The last year cannot be before the first year.");
 

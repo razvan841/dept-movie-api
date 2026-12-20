@@ -154,6 +154,7 @@ public class ReliabilityTests
     [InlineData("genre=27&genre=horror", "Genre", "Genre must be a whole number.")]
     [InlineData("minRating=good", "MinRating", "Min. rating must be a number.")]
     [InlineData("minVotes=many", "MinVotes", "Min. reviews must be a whole number.")]
+    [InlineData("anyGenre=maybe", "AnyGenre", "Any genre must be true or false.")]
     [InlineData("includeAdult=maybe", "IncludeAdult", "Include adult movies must be true or false.")]
     [InlineData("limit=all", "Limit", "Limit must be a whole number.")]
     [InlineData("minRating=10.1", "MinRating", "Min. rating must be between 0 and 10.")]
@@ -170,17 +171,17 @@ public class ReliabilityTests
     }
 
     [Fact]
-    public async Task Years_go_from_1930_to_the_current_year()
+    public async Task Years_go_from_1874_to_the_current_year()
     {
         var thisYear = DateTime.UtcNow.Year;
         _tmdb.RespondWithMovies(Movies(1));
 
-        Assert.Equal(HttpStatusCode.OK, (await Get($"yearFrom=1930&yearTo={thisYear}")).StatusCode);
-        foreach (var year in new[] { 1929, thisYear + 1 })
+        Assert.Equal(HttpStatusCode.OK, (await Get($"yearFrom=1874&yearTo={thisYear}")).StatusCode);
+        foreach (var year in new[] { 1873, thisYear + 1 })
         {
             var errors = (await Read<ValidationProblemDetails>(await Get($"yearFrom={year}&yearTo={year}"))).Errors;
-            Assert.Equal([$"Year from must be between 1930 and {thisYear}."], errors["YearFrom"]);
-            Assert.Equal([$"Year to must be between 1930 and {thisYear}."], errors["YearTo"]);
+            Assert.Equal([$"Year from must be between 1874 and {thisYear}."], errors["YearFrom"]);
+            Assert.Equal([$"Year to must be between 1874 and {thisYear}."], errors["YearTo"]);
         }
     }
 

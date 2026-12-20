@@ -49,8 +49,9 @@ uppercase letter.
 Send the token with other requests as `Authorization: Bearer <token>`.
 
 All search parameters can be combined, for example
-`/api/movies/search?director=spielberg&yearFrom=1990&yearTo=1999&minRating=7`. None is required by itself, but a search
-needs at least one parameter other than `includeAdult`, `sort`, `limit` and `page`.
+`/api/movies/search?director=spielberg&yearFrom=1990&yearTo=1999&minRating=7`. None is required: without any
+filter, you get the most popular movies. With several genres, a movie must have all of them, or at least one when you add
+`anyGenre=true`: `genre=27&genre=35&anyGenre=true`.
 
 
 
@@ -81,7 +82,7 @@ The app uses these endpoints of `https://api.themoviedb.org`:
 | TMDB endpoint | Used for |
 |---|---|
 | `GET /search/movie` | Every search with a title. It also matches original, translated and alternative titles, but it can only filter by a single year and adult content. The backend applies all other filters to the movies it returns. |
-| `GET /discover/movie` | Searches with only filters, so without a title, actor or director. TMDB applies the filters itself, and returns the most popular movies first. It has no text search. |
+| `GET /discover/movie` | Searches without a title, actor or director. TMDB applies the filters itself, and returns the most popular movies first. It has no text search. |
 | `GET /search/person` | Finds the people behind the name of an actor or director. |
 | `GET /person/{id}` | Returns one person. The app adds `movie_credits` with `append_to_response`: every movie they worked on, and what they did. The backend applies the filters. Together with a title, it tells which of the movies that were found are theirs. |
 | `GET /movie/{id}` | Returns everything about one movie, for the movie page, your own lists, and the movies that recommendations are based on. Extras such as the cast are separate endpoints, but `append_to_response` adds up to 20 of them to the same request. The app adds `credits`, for the directors and cast. |

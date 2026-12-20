@@ -66,6 +66,7 @@ public partial class ErrorHandler(ILogger<ErrorHandler> logger) : IExceptionHand
             "YearTo" => "Year to",
             "MinRating" => "Min. rating",
             "MinVotes" => "Min. reviews",
+            "AnyGenre" => "Any genre",
             "IncludeAdult" => "Include adult movies",
             "page" => "Page",
             _ => name

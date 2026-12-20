@@ -24,8 +24,8 @@ async function start() {
 }
 
 function showGenreNames() {
-  const names = [...$('genres').querySelectorAll(':checked')].map(checkbox => checkbox.parentElement.textContent);
-  $('genre-names').textContent = names.join(', ') || 'Any';
+  const names = [...$('genres').querySelectorAll('input:checked')].map(checkbox => checkbox.parentElement.textContent);
+  $('genre-names').textContent = names.join(form.elements.anyGenre.value ? ' or ' : ' and ') || 'Any';
 }
 
 // The address of the page holds the whole search, so the back button, a reload and a shared link all work.

@@ -18,6 +18,7 @@ public record SearchRequest(
     [Range(0, int.MaxValue, ErrorMessage = "Min. reviews cannot be negative.")] int? MinVotes,
     [AllowedValues(null, "recommended", "rating", "votes", "newest", "oldest", ErrorMessage = "Sort must be recommended, rating, votes, newest or oldest.")]
     string? Sort,
+    bool AnyGenre = false,
     bool IncludeAdult = false,
     [Range(1, SearchRequest.MaxLimit, ErrorMessage = "You can show between {1} and {2} movies.")] int Limit = 100,
     [Range(1, SearchRequest.MaxLimit / SearchRequest.PageSize, ErrorMessage = "Page must be between {1} and {2}.")] int Page = 1)
@@ -29,8 +30,6 @@ public record SearchRequest(
 
     public bool HasDirector => DirectorId is not null || !string.IsNullOrWhiteSpace(Director);
 
-    public bool IsEmpty => string.IsNullOrWhiteSpace(Title) && YearFrom is null && !HasOtherFilters;
-
     // TMDB's title search can filter on a single year, but not on any of these.
     public bool HasOtherFilters =>
         HasActor || HasDirector || YearFrom != YearTo
@@ -41,7 +40,7 @@ public record SearchRequest(
         var year = TmdbFormat.Date(movie.ReleaseDate)?.Year;
         return (YearFrom is null || year >= YearFrom)
             && (YearTo is null || year <= YearTo)
-            && (Genre is null || Genre.All(genre => movie.GenreIds.Contains(genre)))
+            && (Genre is not { Length: > 0 } || (AnyGenre ? Genre.Any(movie.GenreIds.Contains) : Genre.All(movie.GenreIds.Contains)))
             && (MinRating is null || movie.VoteAverage >= MinRating)
             && (MinVotes is null || movie.VoteCount >= MinVotes)
             && (IncludeAdult || !movie.Adult);
@@ -50,7 +49,7 @@ public record SearchRequest(
 
 public class MovieYearAttribute : ValidationAttribute
 {
-    private const int FirstYear = 1930;
+    private const int FirstYear = 1874;
     private static int LastYear => DateTime.UtcNow.Year;
 
     public override bool IsValid(object? value) => value is not int year || (year >= FirstYear && year <= LastYear);
