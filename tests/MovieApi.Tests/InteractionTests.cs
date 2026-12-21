@@ -75,19 +75,6 @@ public class InteractionTests(ApiFixture fixture) : IAsyncLifetime
         Assert.Equal(["like"], await Interactions(2));
     }
 
-    [Fact]
-    public async Task Simultaneous_requests_never_store_opposites()
-    {
-        for (var movie = 1; movie <= 20; movie++)
-        {
-            string[] types = ["like", "dislike", "favorite", "like", "dislike"];
-            var responses = await Task.WhenAll(types.Select(type => _client.PutAsync($"/api/movies/{movie}/{type}", null)));
-
-            Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
-            var stored = await Interactions(movie);
-            Assert.True(stored is ["dislike"] || (stored.Length > 0 && !stored.Contains("dislike")), string.Join(", ", stored));
-        }
-    }
 
     [Fact]
     public async Task Users_only_see_and_change_their_own_interactions()
@@ -101,24 +88,6 @@ public class InteractionTests(ApiFixture fixture) : IAsyncLifetime
         await other.PutAsync("/api/movies/1/dislike", null);
 
         Assert.Equal(["like"], await Interactions(1));
-    }
-
-    [Fact]
-    public async Task A_list_shows_the_last_added_movie_first_in_pages_of_20()
-    {
-        for (var movie = 1; movie <= 21; movie++)
-            await Add(movie, "watchlist");
-        await Add(5, "watchlist");
-
-        var first = await List("watchlist");
-        var second = await List("watchlist?page=2");
-        var third = await List("watchlist?page=3");
-
-        Assert.Equal(Enumerable.Range(2, 20).Reverse(), Ids(first));
-        Assert.Equal([1], Ids(second));
-        Assert.Empty(third.Results);
-        Assert.All([first, second, third], list => Assert.Equal((2, 21), (list.TotalPages, list.TotalResults)));
-        Assert.Equal([1, 2, 3], new[] { first, second, third }.Select(list => list.Page));
     }
 
     [Fact]

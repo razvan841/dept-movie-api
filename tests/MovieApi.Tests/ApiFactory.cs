@@ -12,15 +12,13 @@ using Testcontainers.PostgreSql;
 
 namespace MovieApi.Tests;
 
-/// <summary>Runs the real app in memory, with test settings.</summary>
 public class ApiFactory(string postgres, params (string Key, string Value)[] settings) : WebApplicationFactory<Program>
 {
-    public const string SigningKey = "signing-key-used-only-by-the-tests-0123456789";
-    public const string TmdbToken = "tmdb-token-used-only-by-the-tests";
+    public const string SigningKey = "0123456789012345678901234567890123456789";
+    public const string TmdbToken = "fake-tmdb-token";
 
     public FakeTmdb Tmdb { get; } = new();
 
-    // Every call is a different user, who is not in the database.
     public HttpClient CreateLoggedInClient()
     {
         var client = CreateClient();
@@ -29,7 +27,6 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
         return client;
     }
 
-    // Every call is a different user, who can also store interactions.
     public async Task<HttpClient> CreateRegisteredClientAsync()
     {
         var client = CreateClient();
@@ -48,10 +45,8 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
 
     protected override void ConfigureWebHost(IWebHostBuilder host)
     {
-        // The same mode as in Docker. Development mode handles some errors differently.
         host.UseEnvironment("Production");
         host.UseSetting("ConnectionStrings:Postgres", postgres);
-        // Nothing listens on port 1, so Redis is always unreachable here.
         host.UseSetting("ConnectionStrings:Redis", "127.0.0.1:1,abortConnect=false,connectTimeout=500,asyncTimeout=500,syncTimeout=500");
         host.UseSetting("Jwt:SigningKey", SigningKey);
         host.UseSetting("Tmdb:AccessToken", TmdbToken);
@@ -66,7 +61,6 @@ public class ApiFactory(string postgres, params (string Key, string Value)[] set
     }
 }
 
-/// <summary>One real PostgreSQL in Docker, shared by the tests in the "api" collection.</summary>
 public class ApiFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18-alpine").Build();

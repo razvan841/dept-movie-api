@@ -10,7 +10,6 @@ public class RecommenderTests(ApiFixture fixture) : IAsyncLifetime
     private const int Horror = 27, Comedy = 35;
 
     private const string Cooking = "A cook opens a restaurant.";
-    // These two are about the same thing, without sharing a word that matters.
     private const string Space = "A crew of astronauts travels through space.";
     private const string AlsoSpace = "A spaceship flies to a distant planet.";
 
@@ -99,7 +98,6 @@ public class RecommenderTests(ApiFixture fixture) : IAsyncLifetime
     [Fact]
     public async Task Reviews_always_keep_some_influence()
     {
-        // With 60 favorites, taste would count for 92% and put the badly reviewed movie first. It stops at 80%.
         FakeMovie[] favorites = [.. Enumerable.Range(10, 60).Select(id => new FakeMovie(id, "Batman", Genre: Horror, Listed: false))];
         _tmdb.RespondWithLibrary(
             [new(1, "Superman", Genre: Horror, Rating: 9.9, Votes: 50000), new(2, "Batman", Genre: Horror, Rating: 1, Votes: 50000), .. favorites]);

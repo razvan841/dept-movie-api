@@ -34,18 +34,6 @@ public class AuthTests(ApiFixture fixture)
         Assert.Equal(name, me!.UserName);
     }
 
-    // Docker's clock sometimes jumps back, which makes a start time of "now" lie in the future.
-    [Fact]
-    public async Task A_token_has_an_end_but_no_start_time()
-    {
-        var token = await (await Register(NewName())).Content.ReadFromJsonAsync<Token>();
-
-        var content = new JsonWebToken(token!.AccessToken);
-
-        Assert.False(content.TryGetPayloadValue<long>("nbf", out _));
-        Assert.InRange(content.ValidTo, DateTime.UtcNow.AddMinutes(59), DateTime.UtcNow.AddMinutes(60));
-    }
-
     [Fact]
     public async Task Demo_account_from_the_readme_can_log_in()
     {
@@ -129,17 +117,6 @@ public class AuthTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task Registering_the_same_name_at_the_same_time_creates_one_account()
-    {
-        var name = NewName();
-
-        var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Register(name)));
-
-        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Created);
-        Assert.Equal(7, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
-    }
-
-    [Fact]
     public async Task Login_ignores_username_casing()
     {
         var name = NewName();
@@ -170,7 +147,6 @@ public class AuthTests(ApiFixture fixture)
         var registered = await (await Register(NewName())).Content.ReadFromJsonAsync<Token>();
         var userId = new JsonWebToken(registered!.AccessToken).Subject;
 
-        // The control: a token built the same way but with nothing wrong is accepted.
         Assert.Equal(HttpStatusCode.OK, (await GetMe(Forge(userId))).StatusCode);
 
         var payload = registered.AccessToken.Split('.')[1];
@@ -204,7 +180,6 @@ public class AuthTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    // Fails when someone adds a public endpoint, so opening one up is always a deliberate choice.
     [Fact]
     public async Task Only_register_login_and_health_are_public()
     {

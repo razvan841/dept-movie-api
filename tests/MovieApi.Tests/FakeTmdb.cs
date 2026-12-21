@@ -11,7 +11,6 @@ public record FakePerson(int Id, string Name, object[] Cast, object[] Crew);
 public record FakeMovie(
     int Id, string Title = "", string Plot = "", int Genre = 0, double Rating = 6, int Votes = 0, bool Listed = true);
 
-// Stands in for TMDB, so the tests never call the real API.
 public class FakeTmdb : HttpMessageHandler
 {
     private Func<Uri, HttpResponseMessage> _respond = Unexpected;
@@ -29,7 +28,6 @@ public class FakeTmdb : HttpMessageHandler
     public void RespondWithMovies(IReadOnlyList<object> movies, int? totalResults = null) =>
         Respond(url => MoviePage(url, movies, totalResults ?? movies.Count));
 
-    // Finds everyone whose name contains the text, in the given order.
     public void RespondWithPeople(params FakePerson[] people) => RespondWithPeople([], people);
 
     public void RespondWithPeople(IReadOnlyList<object> byTitle, FakePerson[] people) => Respond(url =>
@@ -50,7 +48,6 @@ public class FakeTmdb : HttpMessageHandler
         return url.AbsolutePath.StartsWith("/3/person/") ? new HttpResponseMessage(HttpStatusCode.NotFound) : Unexpected(url);
     });
 
-    // Knows the details of every movie, except the missing one.
     public void RespondWithDetails(int missing) => Respond(url =>
     {
         var id = int.Parse(url.AbsolutePath.Replace("/3/movie/", ""));
@@ -62,7 +59,6 @@ public class FakeTmdb : HttpMessageHandler
         });
     });
 
-    // Discover returns the listed movies, and all movies have details.
     public void RespondWithLibrary(params FakeMovie[] movies) => Respond(url =>
     {
         if (url.AbsolutePath == "/3/discover/movie")
@@ -90,7 +86,7 @@ public class FakeTmdb : HttpMessageHandler
         return Task.FromResult(_respond(request.RequestUri!));
     }
 
-    // Splits the movies into pages of 20, like TMDB does.
+    // Splits the movies into pages of 20
     public static HttpResponseMessage MoviePage(Uri url, IReadOnlyList<object> movies, int total)
     {
         var page = int.Parse(QueryHelpers.ParseQuery(url.Query)["page"]!);

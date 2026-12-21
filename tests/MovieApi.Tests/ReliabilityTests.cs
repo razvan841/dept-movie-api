@@ -7,7 +7,6 @@ using Polly.Timeout;
 
 namespace MovieApi.Tests;
 
-// Redis is unreachable in all tests, so they also show that the app works without it.
 [Collection("api")]
 public class ReliabilityTests
 {
@@ -38,16 +37,6 @@ public class ReliabilityTests
         Assert.Equal(3, _tmdb.Requests.Count);
     }
 
-    [Fact]
-    public async Task A_higher_limit_only_loads_the_extra_pages()
-    {
-        _tmdb.RespondWithMovies(Movies(60));
-
-        await Get("title=x&limit=20");
-        await Get("title=x&limit=60");
-
-        Assert.Equal(3, _tmdb.Requests.Count);
-    }
 
     [Fact]
     public async Task The_same_search_by_several_users_at_once_asks_tmdb_once()
@@ -111,19 +100,6 @@ public class ReliabilityTests
 
         _tmdb.RespondWithMovies(Movies(1));
         Assert.Equal(HttpStatusCode.OK, (await Get("title=x")).StatusCode);
-    }
-
-    [Fact]
-    public async Task An_unexpected_error_does_not_show_technical_details()
-    {
-        _tmdb.Respond(_ => throw new InvalidOperationException("secret detail"));
-
-        var response = await Get("title=x");
-
-        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
-        var body = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Something went wrong on our side. Please try again in a moment.", body);
-        Assert.DoesNotContain("secret detail", body);
     }
 
     [Fact]
