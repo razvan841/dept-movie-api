@@ -122,25 +122,3 @@ A movie with a 10 from 2 reviews counts as a 6.1, while an 8 from 5,000 reviews 
 
 
 
-## Decisions
-
-| Decision | Why |
-|---|---|
-| TMDB as the movie API | It is free for non-commercial use, and one search call returns title, release date, plot and genres. IMDb's own API is a paid product. |
-| TMDB's answers are cached for an hour | Sorting, going to another page and repeating a search need no new TMDB requests, and a higher limit only loads the extra movies. All users share the cache. Ratings and popularity change daily, so an hour is recent enough. |
-| The cache has two layers | .NET's `HybridCache` keeps answers in the app's memory, which is fastest, and in Redis, which survives a restart of the app. When several users search for the same thing at once, only one request goes to TMDB. |
-| TMDB requests are retried twice | Short problems go unnoticed. An attempt may take 3 seconds and a request with its retries 10, so nobody waits long for an error. Requests that TMDB rejects, for example because of a wrong token, are not retried. |
-| Secrets come from `.env` | Git ignores that file, so they are never committed. The app refuses to start if one it needs is missing. |
-| PostgreSQL and Redis only listen on `127.0.0.1` | You can open them with a database viewer on your own machine, but they are not reachable from the network. |
-| Usernames are stored in lowercase | `Demo` and `demo` are the same account, without needing a second, normalized column. |
-| Recommendations are calculated on demand | Only the interactions are stored. Search results already contain the rating, plot, genres and title, so only the movies with feedback need a request of their own. A new like counts immediately. The 384 numbers of a movie are cached for an hour, like TMDB's answers. |
-| The sentence encoder runs inside the app | ONNX Runtime runs the model in C#, on the processor. There is no Python service, extra container or paid API to set up, and no movie data is sent to anyone. |
-| The build downloads the model | That keeps a large file out of Git. The version is fixed and checked with a hash. |
-| One-hour tokens, no refresh tokens | Less code and nothing extra to store. The cost is logging in again after an hour, and a token cannot be revoked before it expires. |
-| Rate limit on login and register | 10 requests per minute per IP address slows down password guessing. |
-| Passwords need 8 characters, a digit and an uppercase letter | That rules out the easiest ones to guess. The page shows these rules when you register, and the API checks them as well. |
-| Each search uses the TMDB endpoint that fits | No single one can do everything. The table above shows which one is used when. |
-| With a title, the app only uses TMDB's title search, and filters what it returns | One simple rule for every combination. The app keeps loading pages until enough movies pass the filters, so you always get as many as you asked for when they exist. That is usually fast: 100 movies called "hello" with at least one review take less than half a second. A common title with strict filters is the exception. "the" with Tom Hanks goes through all 500 pages that TMDB gives for one search, which takes about 25 seconds the first time. After that, the answers come from the cache. |
-| The page asks who you mean for actors and directors | "Hanks" fits 15 actors, and several actors are called Michael Jordan. The page shows what each of them is known for. Someone with exactly the name you typed comes first, then the person whose movies in that role have the most votes. With both an actor and a director, the page asks about the actor first. TMDB returns 20 people at a time, so typing more of the name finds the others. |
-
-
